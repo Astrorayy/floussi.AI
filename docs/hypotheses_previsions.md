@@ -92,3 +92,30 @@ sont les opérations planifiées de l'horizon.
 
 Tous les calculs se font en centimes entiers. Les arrondis, lorsqu'ils sont nécessaires (moyennes, mensualités d'objectifs),
 sont explicites : la mensualité d'un objectif est arrondie au centime supérieur pour ne pas sous-estimer l'effort.
+
+## Carte interne Floussi (e-wallet)
+
+La carte interne Floussi est **séparée** des transactions budgétaires : son solde et ses
+mouvements ne modifient ni le solde actuel ni les prévisions. L'assistant peut les consulter,
+mais les présente comme un indicateur distinct.
+
+| Règle | Valeur |
+|---|---|
+| Première émission | Offerte (0 MAD) |
+| Frais de tenue | 5 MAD par mois, à partir du 2e mois |
+| Validité | 5 ans à partir de la date d'émission |
+| Recharge | PayPal simulée, montant en MAD, aucun paiement réel |
+| Achats | Boutique interne fictive, débit du solde interne |
+
+Le mois d'émission est offert. Les frais sont calculés par mois calendaire à partir du
+premier jour du mois suivant l'émission. Ils sont **simulés** : ils sont débités du solde
+interne si celui-ci est suffisant, et aucun prélèvement bancaire réel n'est effectué. Un
+paiement de frais enregistre la dernière échéance réglée pour ne pas facturer deux fois le
+même mois.
+
+## Recherche web de prix
+
+L'assistant peut rechercher des prix sur le web pour un produit. Les résultats sont des
+**données externes non fiables** : ils sont présentés comme des indices, avec leur source,
+et ne constituent ni une garantie de prix ni une recommandation d'achat. Le prix total
+(livraison, disponibilité, fiabilité du vendeur) doit être vérifié avant tout achat.

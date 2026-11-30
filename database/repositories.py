@@ -12,7 +12,16 @@ from datetime import date
 from typing import Sequence
 
 from database.connection import connect
-from services.models import Budget, Goal, PlannedTransaction, Transaction, User
+from services.models import (
+    Budget,
+    Goal,
+    PlannedTransaction,
+    Transaction,
+    User,
+    Wallet,
+    WalletCard,
+    WalletTransaction,
+)
 from services.plans import FREE, validate_plan
 
 
@@ -78,6 +87,38 @@ def _goal(row: sqlite3.Row) -> Goal:
         target_cents=row["target_cents"],
         saved_cents=row["saved_cents"],
         deadline=_day(row["deadline"]),
+    )
+
+
+def _wallet(row: sqlite3.Row) -> Wallet:
+    return Wallet(user_id=row["user_id"], balance_cents=row["balance_cents"])
+
+
+def _wallet_card(row: sqlite3.Row) -> WalletCard:
+    return WalletCard(
+        id=row["id"],
+        user_id=row["user_id"],
+        matricule=row["matricule"],
+        first_name=row["first_name"],
+        last_name=row["last_name"],
+        issued_on=_day(row["issued_on"]),
+        expires_on=_day(row["expires_on"]),
+        status=row["status"],
+        design=row["design"],
+        monthly_fee_cents=row["monthly_fee_cents"],
+        last_fee_charged_on=_day(row["last_fee_charged_on"]) if row["last_fee_charged_on"] else None,
+    )
+
+
+def _wallet_transaction(row: sqlite3.Row) -> WalletTransaction:
+    return WalletTransaction(
+        id=row["id"],
+        user_id=row["user_id"],
+        kind=row["kind"],
+        amount_cents=row["amount_cents"],
+        label=row["label"],
+        category=row["category"],
+        occurred_on=_day(row["occurred_on"]),
     )
 
 
@@ -159,6 +200,9 @@ def delete_user_data(user_id: int) -> None:
             "financial_goals",
             "conversation_history",
             "ai_usage",
+            "wallet_transactions",
+            "wallet_cards",
+            "wallets",
         ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
 
@@ -400,3 +444,183 @@ def increment_ai_usage(user_id: int, month: str) -> int:
             (user_id, month),
         ).fetchone()
     return int(row["questions"])
+
+
+# --- Carte interne Floussi (e-wallet) -------------------------------------
+
+def ensure_wallet(user_id: int) -> Wallet:
+    """Crée le solde interne s'il n'existe pas encore, puis le renvoie."""
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO wallets (user_id, balance_cents) VALUES (?, 0) "
+            "ON CONFLICT (user_id) DO NOTHING",
+            (user_id,),
+        )
+        row = conn.execute(
+            "SELECT user_id, balance_cents FROM wallets WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    return _wallet(row)
+
+
+def get_wallet(user_id: int) -> Wallet | None:
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT user_id, balance_cents FROM wallets WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    return _wallet(row) if row else None
+
+
+def get_wallet_card(user_id: int) -> WalletCard | None:
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM wallet_cards WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    return _wallet_card(row) if row else None
+
+
+def create_wallet_card(
+    user_id: int,
+    matricule: str,
+    first_name: str,
+    last_name: str,
+    issued_on: date,
+    expires_on: date,
+    monthly_fee_cents: int,
+    design: str = "petrol",
+) -> WalletCard:
+    """Crée la carte interne d'un utilisateur. Une seule carte par utilisateur."""
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO wallet_cards "
+            "(user_id, matricule, first_name, last_name, issued_on, expires_on, monthly_fee_cents, design) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                user_id,
+                matricule,
+                first_name,
+                last_name,
+                issued_on.isoformat(),
+                expires_on.isoformat(),
+                int(monthly_fee_cents),
+                design,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM wallet_cards WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    return _wallet_card(row)
+
+
+def update_wallet_card_holder(user_id: int, first_name: str, last_name: str) -> bool:
+    with connect() as conn:
+        cursor = conn.execute(
+            "UPDATE wallet_cards SET first_name = ?, last_name = ? WHERE user_id = ?",
+            (first_name, last_name, user_id),
+        )
+    return cursor.rowcount > 0
+
+
+def update_wallet_card_design(user_id: int, design: str) -> bool:
+    with connect() as conn:
+        cursor = conn.execute(
+            "UPDATE wallet_cards SET design = ? WHERE user_id = ?", (design, user_id)
+        )
+    return cursor.rowcount > 0
+
+
+def set_wallet_card_status(user_id: int, status: str) -> bool:
+    with connect() as conn:
+        cursor = conn.execute(
+            "UPDATE wallet_cards SET status = ? WHERE user_id = ?", (status, user_id)
+        )
+    return cursor.rowcount > 0
+
+
+def topup_wallet(user_id: int, amount_cents: int, label: str, occurred_on: date) -> int:
+    """Ajoute un montant au solde interne et enregistre le mouvement."""
+    amount_cents = int(amount_cents)
+    if amount_cents <= 0:
+        raise ValueError("Le montant de la recharge doit être positif.")
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO wallets (user_id, balance_cents) VALUES (?, ?) "
+            "ON CONFLICT (user_id) DO UPDATE SET "
+            "balance_cents = balance_cents + excluded.balance_cents, updated_at = datetime('now')",
+            (user_id, amount_cents),
+        )
+        cursor = conn.execute(
+            "INSERT INTO wallet_transactions (user_id, kind, amount_cents, label, category, occurred_on) "
+            "VALUES (?, 'topup', ?, ?, '', ?)",
+            (user_id, amount_cents, label, occurred_on.isoformat()),
+        )
+    return cursor.lastrowid
+
+
+def spend_wallet(
+    user_id: int, amount_cents: int, label: str, category: str, occurred_on: date
+) -> bool:
+    """Débite le solde interne si suffisant. Renvoie False si le solde est insuffisant."""
+    amount_cents = int(amount_cents)
+    if amount_cents <= 0:
+        raise ValueError("Le montant de l'achat doit être positif.")
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT balance_cents FROM wallets WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        if row is None or int(row["balance_cents"]) < amount_cents:
+            return False
+        conn.execute(
+            "UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = datetime('now') "
+            "WHERE user_id = ?",
+            (amount_cents, user_id),
+        )
+        conn.execute(
+            "INSERT INTO wallet_transactions (user_id, kind, amount_cents, label, category, occurred_on) "
+            "VALUES (?, 'purchase', ?, ?, ?, ?)",
+            (user_id, amount_cents, label, category, occurred_on.isoformat()),
+        )
+    return True
+
+
+def pay_wallet_fees(
+    user_id: int,
+    amount_cents: int,
+    label: str,
+    occurred_on: date,
+    last_fee_charged_on: date,
+) -> bool:
+    """Débite les frais de tenue simulés et met à jour la dernière échéance payée."""
+    amount_cents = int(amount_cents)
+    if amount_cents <= 0:
+        return False
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT balance_cents FROM wallets WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        if row is None or int(row["balance_cents"]) < amount_cents:
+            return False
+        conn.execute(
+            "UPDATE wallets SET balance_cents = balance_cents - ?, updated_at = datetime('now') "
+            "WHERE user_id = ?",
+            (amount_cents, user_id),
+        )
+        conn.execute(
+            "INSERT INTO wallet_transactions (user_id, kind, amount_cents, label, category, occurred_on) "
+            "VALUES (?, 'fee', ?, ?, 'Frais', ?)",
+            (user_id, amount_cents, label, occurred_on.isoformat()),
+        )
+        conn.execute(
+            "UPDATE wallet_cards SET last_fee_charged_on = ? WHERE user_id = ?",
+            (last_fee_charged_on.isoformat(), user_id),
+        )
+    return True
+
+
+def list_wallet_transactions(user_id: int, limit: int = 60) -> list[WalletTransaction]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT id, user_id, kind, amount_cents, label, category, occurred_on "
+            "FROM wallet_transactions WHERE user_id = ? ORDER BY occurred_on DESC, id DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+    return [_wallet_transaction(row) for row in rows]

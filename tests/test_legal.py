@@ -6,7 +6,7 @@ from services.legal import LEGAL_PATH, LEGAL_VERSION, REQUIRED_TERMS, is_provisi
 def test_legal_document_exists():
     assert LEGAL_PATH.is_file()
     assert LEGAL_VERSION in load_legal_text()
-    assert LEGAL_VERSION == "2026-11-29"
+    assert LEGAL_VERSION == "2026-11-30"
 
 
 def test_legal_document_covers_required_topics():

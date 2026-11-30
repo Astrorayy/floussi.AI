@@ -7,6 +7,8 @@ import pytest
 from database import repositories as repo
 from database.demo_data import seed_demo_account
 from services import ai_agent
+from services import floussi_card as card
+from services import web_search
 from services.llm_client import LLMError
 from services.models import User
 from tests.conftest import TODAY
@@ -133,3 +135,118 @@ def test_demo_account_answers_budget_and_goal_questions(db):
     assert budget.tools_used == ("suggest_budget",)
     assert goals.tools_used == ("get_goal_status",)
     assert "MAD" in goals.text
+
+
+def test_wallet_and_price_tools_are_available_for_every_profile():
+    for profile in ("student", "individual", "business"):
+        tools = ai_agent.available_tools(profile)
+        assert "get_floussi_wallet_status" in tools
+        assert "search_best_price" in tools
+
+
+def test_demo_mode_searches_the_web_for_a_best_price(db, monkeypatch):
+    user = _user(db, "student")
+    calls = []
+    timeouts = []
+
+    def fake_search(product, **kwargs):
+        calls.append(product)
+        timeouts.append(kwargs.get("timeout"))
+        return [
+            web_search.SearchResult("Casque Bluetooth", "https://shop.example/casque", "499 MAD"),
+            web_search.SearchResult("Autre boutique", "https://autre.example/casque", "529 MAD"),
+        ]
+
+    monkeypatch.setattr(web_search, "search_product_prices", fake_search)
+    reply = ai_agent.answer_question(
+        user,
+        "Quel est le meilleur prix pour un casque Bluetooth ?",
+        today=TODAY,
+        search_timeout=2.5,
+    )
+
+    assert reply.mode == "demo"
+    assert reply.tools_used == ("search_best_price",)
+    assert calls == ["casque Bluetooth"]
+    assert timeouts == [2.5]
+    assert "499 MAD" in reply.text
+    assert "https://shop.example/casque" in reply.text
+    assert "obsolète" in reply.text
+    assert "Mode démonstration" in reply.text
+
+
+def test_demo_price_search_reports_network_errors_without_crashing(db, monkeypatch):
+    user = _user(db, "student")
+
+    def failing_search(product, **kwargs):
+        raise web_search.SearchError("Impossible de contacter le service de recherche.")
+
+    monkeypatch.setattr(web_search, "search_product_prices", failing_search)
+    reply = ai_agent.answer_question(user, "Combien coûte une imprimante ?", today=TODAY)
+    assert reply.tools_used == ("search_best_price",)
+    assert "Impossible de contacter" in reply.text
+
+
+def test_demo_wallet_status_uses_python_amounts_and_matricule(db):
+    user = repo.create_user("wallet-agent@test.local", "Amina Benali", "student", None)
+    repo.ensure_wallet(user.id)
+    repo.topup_wallet(user.id, 12_000, "Recharge test", TODAY)
+    matricule = card.build_matricule(user.id, TODAY)
+    repo.create_wallet_card(
+        user.id,
+        matricule,
+        "Amina",
+        "Benali",
+        TODAY,
+        card.add_years(TODAY, card.CARD_VALIDITY_YEARS),
+        card.MONTHLY_FEE_CENTS,
+    )
+
+    reply = ai_agent.answer_question(user, "Où en est ma carte Floussi ?", today=TODAY)
+    assert reply.tools_used == ("get_floussi_wallet_status",)
+    assert matricule in reply.text
+    assert "120,00" in reply.text
+    assert "5,00" in reply.text
+    assert "Mode démonstration" in reply.text
+
+
+def test_demo_wallet_status_without_card_invites_to_create_one(db):
+    user = _user(db, "student")
+    reply = ai_agent.answer_question(user, "Quel est le solde de ma carte ?", today=TODAY)
+    assert reply.tools_used == ("get_floussi_wallet_status",)
+    assert "Aucune carte interne Floussi active" in reply.text
+
+
+def test_demo_card_price_question_uses_wallet_not_web_search(db):
+    user = _user(db, "individual")
+    reply = ai_agent.answer_question(user, "Quel est le prix de ma carte Floussi ?", today=TODAY)
+    assert reply.tools_used == ("get_floussi_wallet_status",)
+
+
+def test_demo_card_usage_question_does_not_ask_for_a_purchase_amount(db):
+    user = _user(db, "individual")
+    reply = ai_agent.answer_question(user, "Puis-je utiliser ma carte Floussi ?", today=TODAY)
+    assert reply.tools_used == ("get_floussi_wallet_status",)
+
+
+def test_demo_purchase_with_card_still_uses_the_simulator(db):
+    user = _user(db, "individual")
+    reply = ai_agent.answer_question(
+        user,
+        "Puis-je me permettre un achat de 800 MAD avec ma carte Floussi ?",
+        today=TODAY,
+    )
+    assert reply.tools_used == ("simulate_transaction",)
+    assert "800" in reply.text
+
+
+def test_system_prompt_mentions_web_search_and_internal_card(db):
+    user = _user(db, "student")
+    client = ScriptedClient([{"stop_reason": "end_turn", "content": [{"type": "text", "text": "OK"}]}])
+    ai_agent.answer_question(user, "Bonjour", client=client, today=TODAY)
+    system = client.calls[0]["system"]
+    assert "search_best_price" in system
+    assert "données externes non fiables" in system
+    assert "get_floussi_wallet_status" in system
+    assert "ne demande jamais de numéro de carte" in system
+    assert "ne sont pas un produit du web" in system

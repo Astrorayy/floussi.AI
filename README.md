@@ -15,12 +15,19 @@ recommandations, avec un assistant IA. **Tous les montants sont en dirhams (MAD)
 - **Prévisions** : projection du solde à 30, 60 ou 90 jours, opérations planifiées, trésorerie professionnelle.
 - **Simulateur** : achat, revenu, réduction de dépenses, décalage d'encaissement, paiement fournisseur. Lecture seule.
 - **Objectifs** : montant cible, épargne déjà réalisée, échéance, épargne mensuelle nécessaire.
-- **Assistant IA** : questions en français, réponses fondées sur des calculs Python. Mode démonstration sans clé API.
-- **Floussi Card** : maquette personnalisable (5 designs, nom, plafond, gel, historique fictif), sans émission,
-  sans paiement et sans collecte de données bancaires.
+- **Assistant IA** : questions en français à l'écrit ou à la voix (microphone + transcription Gemini), réponses
+  fondées sur des calculs Python. Il est disponible dans une **bulle flottante avec la mascotte sur toutes les
+  pages**, en plus de sa page dédiée. Il peut rechercher des prix indicatifs sur le web avant un achat.
+  Mode démonstration sans clé API.
+- **Floussi Card (carte interne / e-wallet)** : ce n'est **pas une carte bancaire**. Chaque utilisateur reçoit
+  un matricule unique avec son prénom et son nom. La carte est valable **5 ans**, la première émission est
+  **offerte**, puis des frais de tenue simulés de **5 MAD/mois** s'appliquent. Recharge **PayPal simulée**,
+  achats dans une boutique interne fictive, gel temporaire et historique du solde interne. Aucune donnée
+  bancaire n'est demandée.
 - **Offres Free / Premium** : les fonctions de base restent gratuites ; l'assistant IA Free est limité à
-  5 questions par mois ; les prévisions 60/90 jours, le simulateur, l'IA illimitée et la personnalisation de la
-  carte sont réservés à Premium. Aucun paiement n'est traité. Une page **Offres** compare les deux niveaux.
+  5 questions par mois ; les prévisions 60/90 jours, le simulateur, l'IA illimitée et la personnalisation du
+  design de la carte sont réservés à Premium. Aucun paiement réel n'est traité. Une page **Offres** compare
+  les deux niveaux.
 - **Mentions légales** : éditeur, offres, données personnelles, assistant IA, carte, Shop, Invest, rôles des
   partenaires et limites du service (document provisoire).
 - **Identité** : palette officielle (vert pétrole, sauge, ivoire, terracotta, or doux, charbon), thème clair,
@@ -36,7 +43,7 @@ recommandations, avec un assistant IA. **Tous les montants sont en dirhams (MAD)
 | Prévisions à 60 et 90 jours | Non | Oui |
 | Simulateur de scénarios | Non | Oui |
 | Assistant IA | 5 questions / mois | Illimité |
-| Floussi Card (maquette) | Aperçu | Personnalisation et historique |
+| Carte interne Floussi (e-wallet) | Création, solde et recharge simulée | Personnalisation du design |
 | Export des données | Oui | Oui |
 
 Les comptes de démonstration bénéficient de toutes les fonctions. L'offre Premium est **en préparation** :
@@ -60,14 +67,20 @@ copy .env.example .env            # Windows
 # cp .env.example .env            # macOS / Linux
 ```
 
-Renseignez `ANTHROPIC_API_KEY` dans `.env` pour activer l'assistant IA. Sans clé, l'application fonctionne
-entièrement ; l'assistant passe en **mode démonstration** (réponses calculées localement, clairement signalées).
+Renseignez `GEMINI_API_KEY` dans `.env` pour activer l'assistant IA et la transcription vocale.
+Vous pouvez aussi saisir une clé Gemini **pour la session uniquement** dans la page **Paramètres** :
+elle n'est jamais écrite sur le disque. Sans clé, l'application fonctionne entièrement ; l'assistant
+passe en **mode démonstration** (réponses calculées localement, clairement signalées).
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Clé API (facultative) | vide |
-| `ANTHROPIC_MODEL` | Modèle utilisé | `claude-sonnet-4-5` |
+| `AI_PROVIDER` | `auto`, `gemini` ou `anthropic` | `auto` |
+| `GEMINI_API_KEY` | Clé API Gemini (recommandée) | vide |
+| `GEMINI_MODEL` | Modèle Gemini | `gemini-2.5-flash` |
+| `ANTHROPIC_API_KEY` | Clé API Anthropic (facultative) | vide |
+| `ANTHROPIC_MODEL` | Modèle Anthropic | `claude-sonnet-4-5` |
 | `AI_TIMEOUT_SECONDS` | Délai maximal d'attente de l'API | `30` |
+| `WEB_SEARCH_TIMEOUT_SECONDS` | Délai maximal de la recherche web de prix | `8` |
 | `FLOUSSI_DB_PATH` | Emplacement de la base SQLite (prioritaire) | `data/smartbudget.db` |
 | `SMARTBUDGET_DB_PATH` | Ancien nom, encore accepté | `data/smartbudget.db` |
 
@@ -106,12 +119,14 @@ services/
   finance_engine.py     Calculs purs : soldes, périodes, catégories, budgets, objectifs, validations
   forecasting.py        Prévisions, trésorerie, simulations (lecture seule)
   analytics.py          Alertes et recommandations
-  ai_agent.py           Assistant : outils Python autorisés, boucle d'appels, mode démonstration
-  llm_client.py         Client HTTP minimal de l'API IA, erreurs traduites
+  ai_agent.py           Assistant : outils Python autorisés, recherche web de prix, mode démonstration
+  llm_client.py         Clients HTTP Gemini et Anthropic, transcription audio, erreurs traduites
+  voice.py              Transcription vocale via Gemini
+  web_search.py         Recherche web de prix (DuckDuckGo HTML, lecture seule)
   auth.py               Comptes, hachage PBKDF2, comptes de démonstration
   categories.py         Catégories par profil
   plans.py              Offres Free/Premium et droits d'accès
-  floussi_card.py       Designs, plafonds et historique fictif de la carte (aucune donnée bancaire)
+  floussi_card.py       Carte interne : matricule, validité, frais, catalogue de la boutique
   legal.py              Chargement et vérification des mentions légales
   models.py, config.py, formatting.py
 database/
@@ -122,7 +137,9 @@ database/
 components/
   theme.py              CSS des thèmes clair et sombre, composants visuels
   tokens.py             Jetons de design (palette officielle, espaces, rayons, contrastes)
-  mascot.py             Mascotte Flo en SVG inline, six expressions
+  mascot.py             Mascotte Flo : carte bleue cartoon, six expressions
+  assistant_chat.py     Logique partagée de l'assistant (messages, quota, voix)
+  floating_assistant.py Bulle mascotte fixe, présente sur toutes les pages
   paywall.py            Badges d'offre et barrières Premium
   auth_view.py, sidebar.py, metric_cards.py, charts.py, widgets.py, transaction_form.py
 tests/                  Tests automatisés (pytest)
@@ -137,9 +154,12 @@ docs/mentions_legales.md        Mentions légales provisoires (à valider par un
 - Les requêtes SQL sont paramétrées. Les contraintes `CHECK` empêchent les montants nuls ou négatifs.
 - La clé API n'est jamais affichée ni journalisée.
 - L'assistant ne peut ni virer, ni payer, ni modifier de données. Ses outils sont en lecture seule.
+  La recherche web de prix est en lecture seule et ses résultats sont traités comme des données non fiables.
 - Le quota IA Free est stocké dans une table séparée de l'historique : effacer la conversation ne le réinitialise pas.
-- La Floussi Card est une maquette : aucun numéro complet, CVV, PIN ou IBAN n'est demandé ni stocké.
-  Les designs, plafonds, statuts et historiques sont fictifs et signalés comme tels.
+- La Floussi Card est une **carte interne** (e-wallet), pas une carte bancaire : aucun numéro complet, CVV,
+  PIN ou IBAN n'est demandé ni stocké. Les recharges PayPal, les achats et les frais de 5 MAD/mois sont
+  **simulés** et signalés comme tels.
+- Les enregistrements vocaux ne sont pas conservés : ils sont transcrits à la demande puis oubliés.
 - Les mentions légales sont provisoires et contiennent des champs `[À COMPLÉTER]` à faire valider.
 
 **Avant tout déploiement public**, il faudra au minimum :

@@ -21,8 +21,8 @@ if user.is_demo:
 
 render_plan_badge(user)
 st.caption(
-    "Aucun prix, aucun paiement et aucune donnée bancaire ne sont demandés dans cette version. "
-    "L'offre Premium est en préparation."
+    "L'offre Premium est en préparation : aucun prix n'est demandé et aucun paiement réel n'est traité. "
+    "La carte interne Floussi fonctionne avec des recharges et des frais simulés, sans donnée bancaire."
 )
 
 section_title("Comparaison", "Ce qui est inclus dans chaque offre.")

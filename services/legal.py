@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 LEGAL_PATH = Path(__file__).resolve().parent.parent / "docs" / "mentions_legales.md"
-LEGAL_VERSION = "2026-11-29"
+LEGAL_VERSION = "2026-11-30"
 
 REQUIRED_TERMS = (
     "CNDP",

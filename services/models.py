@@ -56,3 +56,41 @@ class Goal:
     target_cents: int
     saved_cents: int
     deadline: date
+
+
+@dataclass(frozen=True)
+class Wallet:
+    """Solde interne de la carte Floussi, en centimes."""
+
+    user_id: int
+    balance_cents: int
+
+
+@dataclass(frozen=True)
+class WalletCard:
+    """Carte interne Floussi : identifiant, titulaire et validité."""
+
+    id: int
+    user_id: int
+    matricule: str
+    first_name: str
+    last_name: str
+    issued_on: date
+    expires_on: date
+    status: str = "active"
+    design: str = "petrol"
+    monthly_fee_cents: int = 500
+    last_fee_charged_on: date | None = None
+
+
+@dataclass(frozen=True)
+class WalletTransaction:
+    """Mouvement du solde interne : recharge, achat ou frais."""
+
+    id: int
+    user_id: int
+    kind: str
+    amount_cents: int
+    label: str
+    category: str
+    occurred_on: date

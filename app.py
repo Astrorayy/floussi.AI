@@ -5,13 +5,21 @@ Lancement : streamlit run app.py
 
 from __future__ import annotations
 
+from datetime import date
+
 import streamlit as st
 
 from components.auth_view import render_login
+from components.floating_assistant import render_floating_assistant
 from components.session import current_user
 from components.sidebar import render_brand, render_user_footer
 from components.theme import inject_css
+from database import repositories as repo
 from database.connection import init_db
+from services import analytics
+from services import finance_engine as fe
+from services import forecasting as fc
+from services.models import User
 
 st.set_page_config(
     page_title="Floussi — Votre argent. Vos projets.",
@@ -19,6 +27,20 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+def _mascot_expression(user: User) -> str:
+    """Expression de la mascotte selon la situation financière, sans écriture."""
+    today = date.today()
+    transactions = repo.list_transactions(user.id)
+    planned = repo.list_planned(user.id)
+    balance = fe.current_balance(transactions, today)
+    forecast = fc.forecast_balance(transactions, planned, today, 30)
+    budgets = fe.budget_statuses(
+        repo.list_budgets(user.id, fe.month_key(today)), transactions, fe.month_period(today)
+    )
+    goals = [fe.goal_progress(goal, today) for goal in repo.list_goals(user.id)]
+    return analytics.mascot_expression(balance, forecast.end_balance_cents, budgets, goals)
 
 
 def main() -> None:
@@ -53,6 +75,7 @@ def main() -> None:
         position="sidebar",
     )
     render_user_footer(user)
+    render_floating_assistant(user, expression=_mascot_expression(user))
     navigation.run()
 
 

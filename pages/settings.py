@@ -6,13 +6,13 @@ import pandas as pd
 import streamlit as st
 
 from components import theme
+from components.assistant_chat import RUNTIME_GEMINI_KEY, current_ai_settings
 from components.session import log_out, require_user
 from components.widgets import demo_notice, page_header, section_title
 from database import repositories as repo
 from database.demo_data import reset_demo_account
 from services import auth, plans
 from services.categories import PROFILE_LABELS
-from services.config import load_ai_settings
 from services.finance_engine import INCOME
 from services.money import to_decimal_string
 
@@ -125,12 +125,41 @@ else:
         st.rerun()
 
 section_title("Assistant IA et sécurité")
-settings = load_ai_settings()
+settings = current_ai_settings()
 st.markdown(
-    f"- Assistant : {'connecté (' + settings.model + ')' if settings.enabled else 'mode démonstration (aucune clé API configurée)'}\n"
+    f"- Assistant : {'connecté à ' + settings.provider_label + ' (' + settings.model + ')' if settings.enabled else 'mode démonstration (aucune clé API configurée)'}\n"
     "- Les clés API ne sont jamais affichées dans l'interface ni dans les journaux.\n"
+    "- La transcription vocale utilise Gemini et nécessite une clé Gemini.\n"
     "- Les mots de passe sont stockés sous forme hachée (PBKDF2-SHA256, sel aléatoire).\n"
-    "- La Floussi Card est une maquette : aucune carte réelle, aucun paiement, aucune donnée bancaire.\n"
+    "- La Floussi Card est une carte interne (e-wallet) : ce n'est pas une carte bancaire. "
+    "Les recharges PayPal et les achats de la boutique sont simulés ; aucun paiement réel n'est effectué.\n"
     "- Les mentions légales sont provisoires et doivent être validées par un juriste.\n"
     "- Ce prototype est local : consultez le README avant tout déploiement public."
 )
+
+with st.form("gemini_key_form", clear_on_submit=True):
+    st.markdown("**Clé Gemini pour cette session**")
+    runtime_key = st.text_input(
+        "Clé API Gemini",
+        type="password",
+        help=(
+            "La clé reste en mémoire pour la session uniquement. Elle n'est jamais affichée, "
+            "journalisée ni écrite dans un fichier. Pour un usage durable, utilisez GEMINI_API_KEY dans .env."
+        ),
+    )
+    if st.form_submit_button("Activer la clé pour cette session"):
+        if runtime_key.strip():
+            st.session_state[RUNTIME_GEMINI_KEY] = runtime_key.strip()
+            st.success("Clé Gemini activée pour cette session. Elle n'a pas été enregistrée sur le disque.")
+            st.rerun()
+        else:
+            st.warning("Saisissez une clé Gemini.")
+
+if st.session_state.get(RUNTIME_GEMINI_KEY):
+    st.caption("Une clé Gemini de session est active. Elle sera oubliée à la déconnexion.")
+    if st.button("Oublier la clé de session", key="forget_runtime_gemini"):
+        st.session_state.pop(RUNTIME_GEMINI_KEY, None)
+        st.toast("Clé de session oubliée.", icon=":material/key_off:")
+        st.rerun()
+else:
+    st.caption("Aucune clé de session active. La clé de `.env` reste prioritaire pour un usage durable.")

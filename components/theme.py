@@ -248,6 +248,80 @@ footer, [data-testid="stStatusWidget"], .stDeployButton, [data-testid="stToolbar
 .fl-legal-page h3 { margin-top: 1.1rem; }
 .fl-legal-page p, .fl-legal-page li { line-height: 1.6; }
 
+/* --- Assistant flottant (bulle mascotte) ------------------------------ */
+.fl-assistant-title { font-weight: 750; color: var(--fl-color-ink); font-size: .95rem; line-height: 1.15; }
+.fl-assistant-sub { font-size: .72rem; color: var(--fl-color-muted); }
+.st-key-floating-assistant {
+  position: fixed; right: 1.35rem; bottom: 5.5rem; z-index: 1000;
+  width: min(370px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+.st-key-floating-assistant .stButton,
+.st-key-floating-assistant-panel { pointer-events: auto; }
+.st-key-floating_assistant_toggle { width: 100%; }
+.st-key-floating_assistant_toggle .stButton { width: 100%; display: flex; justify-content: flex-end; }
+.st-key-floating_assistant_toggle .stButton button {
+  width: 76px; height: 76px; border-radius: 50%; padding: 0; margin-left: auto;
+  background-color: var(--fl-color-surface) !important;
+  background-size: 86% !important; background-position: center !important;
+  background-repeat: no-repeat !important;
+  border: 2px solid var(--fl-color-gold) !important;
+  box-shadow: 0 10px 26px rgba(23, 63, 59, .24) !important;
+  font-size: 0 !important; color: transparent !important; line-height: 0 !important;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.st-key-floating_assistant_toggle .stButton button:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 14px 30px rgba(23, 63, 59, .30) !important;
+}
+.st-key-floating-assistant-panel {
+  background: var(--fl-color-surface);
+  border: 1px solid var(--fl-color-border) !important;
+  border-radius: var(--fl-radius-lg) !important;
+  box-shadow: var(--fl-shadow-md);
+  padding: .7rem .8rem .5rem !important;
+  margin-bottom: .65rem;
+  max-height: 64vh; overflow-y: auto;
+}
+.st-key-floating-assistant-panel [data-testid="stChatMessage"] { padding: .35rem .4rem; }
+.st-key-floating-assistant-panel [data-testid="stChatMessage"] p { font-size: .86rem; }
+.st-key-floating-assistant-panel .fl-quota { font-size: .76rem; padding: .4rem .55rem; }
+.st-key-floating-assistant-panel .stForm { border: 0; padding: 0; }
+.st-key-floating-assistant-panel .stTextInput input { font-size: .86rem; }
+.st-key-floating-assistant-panel [data-testid="stAudioInput"] { margin-top: .2rem; }
+
+/* --- Carte interne Floussi (e-wallet) --------------------------------- */
+.fl-card-internal-badge {
+  font-size: .58rem; text-transform: uppercase; letter-spacing: .12em;
+  background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.32);
+  border-radius: var(--fl-radius-pill); padding: .18rem .5rem;
+}
+.fl-card-matricule {
+  font-family: var(--fl-font-mono); font-size: 1.02rem; letter-spacing: .08em;
+  margin-top: 1rem; position: relative; z-index: 1;
+}
+.fl-wallet-hero {
+  display: flex; flex-wrap: wrap; gap: 1.1rem; align-items: center;
+  border: 1px solid var(--fl-color-border); border-radius: var(--fl-radius-lg);
+  background: var(--fl-color-surface); padding: 1rem 1.1rem; box-shadow: var(--fl-shadow-sm);
+}
+.fl-wallet-amount { font-size: 1.8rem; font-weight: 800; color: var(--fl-color-ink); letter-spacing: -.02em; }
+.fl-wallet-label { font-size: .78rem; color: var(--fl-color-muted); text-transform: uppercase; letter-spacing: .08em; }
+.fl-wallet-meta { font-size: .86rem; color: var(--fl-color-muted); }
+.fl-product-price { font-weight: 750; color: var(--fl-color-ink); }
+.fl-product-card {
+  border: 1px solid var(--fl-color-border); border-radius: var(--fl-radius-md);
+  padding: .8rem .9rem; background: var(--fl-color-surface); min-height: 132px;
+}
+.fl-product-card strong { color: var(--fl-color-ink); }
+.fl-product-card p { margin: .25rem 0 .5rem; color: var(--fl-color-muted); font-size: .84rem; }
+
+@media (max-width: 640px) {
+  .st-key-floating-assistant { right: .7rem; bottom: 5rem; width: calc(100vw - 1.4rem); }
+  .st-key-floating_assistant_toggle .stButton button { width: 64px; height: 64px; }
+  .st-key-floating-assistant-panel { max-height: 58vh; }
+}
+
 @media (max-width: 768px) {
   .block-container { padding: 1.2rem .8rem 2rem; }
   .sb-value { font-size: 1.25rem; }

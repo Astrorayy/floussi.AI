@@ -131,3 +131,30 @@ def build_recommendations(
             "Continuez à enregistrer vos opérations : les recommandations seront plus précises."
         )
     return recommendations[:MAX_RECOMMENDATIONS]
+
+
+def mascot_expression(
+    balance_cents: int,
+    forecast_cents: int,
+    budgets: Sequence[BudgetStatus] = (),
+    goals: Sequence[GoalProgress] = (),
+) -> str:
+    """Choisit l'expression de Flo selon la situation financière.
+
+    Règle simple et lisible : les risques passent avant les bonnes nouvelles.
+    Aucun calcul de montant n'est effectué ici, seulement une lecture des
+    indicateurs déjà calculés par le moteur.
+    """
+    if balance_cents < 0 or forecast_cents < 0:
+        return "serious"
+    if any(budget.level == "over" for budget in budgets):
+        return "serious"
+    if any(budget.level == "warning" for budget in budgets):
+        return "thinking"
+    if any(goal.status == "reached" for goal in goals):
+        return "celebration"
+    if forecast_cents < balance_cents:
+        return "thinking"
+    if forecast_cents > balance_cents:
+        return "encouraging"
+    return "happy"

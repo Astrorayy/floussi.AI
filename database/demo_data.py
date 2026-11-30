@@ -12,6 +12,7 @@ import random
 from datetime import date, timedelta
 
 from database import repositories as repo
+from services import floussi_card as card
 from services.categories import BUSINESS, INDIVIDUAL, STUDENT
 from services.finance_engine import EXPENSE, INCOME, shift_months
 
@@ -93,6 +94,12 @@ DEMO_NAMES = {
     INDIVIDUAL: "Compte démo · Particulier",
     BUSINESS: "Compte démo · Entreprise",
 }
+# Titulaires fictifs de la carte interne de démonstration.
+DEMO_CARD_HOLDERS = {
+    STUDENT: ("Yasmine", "El Amrani"),
+    INDIVIDUAL: ("Amine", "Bennani"),
+    BUSINESS: ("Salma", "Ouazzani"),
+}
 
 
 def _day_in_month(year: int, month: int, day: int) -> date:
@@ -132,6 +139,42 @@ def seed_demo_account(user_id: int, profile: str, today: date | None = None) -> 
 
     for name, target, saved, days in scenario["goals"]:
         repo.add_goal(user_id, name, int(target * 100), int(saved * 100), today + timedelta(days=days))
+
+    _seed_demo_wallet(user_id, profile, today)
+
+
+def _seed_demo_wallet(user_id: int, profile: str, today: date) -> None:
+    """Crée une carte interne et un solde fictifs pour la démonstration."""
+    if repo.get_wallet_card(user_id) is not None:
+        return
+    first_name, last_name = DEMO_CARD_HOLDERS.get(profile, card.split_name(DEMO_NAMES.get(profile)))
+    issued_on = today - timedelta(days=40)
+    repo.ensure_wallet(user_id)
+    repo.create_wallet_card(
+        user_id,
+        card.build_matricule(user_id, issued_on),
+        first_name,
+        last_name,
+        issued_on,
+        card.add_years(issued_on, card.CARD_VALIDITY_YEARS),
+        card.MONTHLY_FEE_CENTS,
+    )
+    repo.topup_wallet(user_id, 20_000, "Recharge PayPal de démonstration", today - timedelta(days=20))
+    repo.spend_wallet(
+        user_id,
+        4_500,
+        "Café et déjeuner (démo)",
+        "Alimentation",
+        today - timedelta(days=10),
+    )
+
+
+def ensure_demo_wallet(user_id: int, profile: str, today: date | None = None) -> None:
+    """Ajoute la carte interne à un compte de démonstration qui n'en a pas encore.
+
+    Sans effet si une carte existe déjà : aucune opération n'est dupliquée.
+    """
+    _seed_demo_wallet(user_id, profile, today or date.today())
 
 
 def reset_demo_account(user_id: int, profile: str, today: date | None = None) -> None:

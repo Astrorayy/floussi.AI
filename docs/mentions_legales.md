@@ -32,9 +32,13 @@ par l'utilisateur en indicateurs, prévisions, alertes et simulations.
 
 Floussi **n'est ni une banque, ni un établissement de paiement, ni un conseiller en
 investissement, ni un intermédiaire en valeurs mobilières**. L'application n'exécute aucun
-virement, aucun paiement et aucune opération bancaire. Les montants, projections et
+virement, aucun paiement réel et aucune opération bancaire. Les montants, projections et
 recommandations sont **indicatifs** : ils dépendent des données saisies et ne constituent
 pas une garantie de résultat.
+
+La **carte interne Floussi** décrite à la section 5 est un solde interne à l'application,
+utilisé pour la démonstration. Elle ne permet pas d'effectuer un paiement réel chez un
+marchand et ne constitue pas un service de paiement.
 
 **Floussi ne fournit pas de conseil financier personnalisé.** Pour une décision importante,
 consultez un professionnel qualifié.
@@ -44,38 +48,53 @@ consultez un professionnel qualifié.
 L'application propose deux niveaux d'accès :
 
 - **Free** : tableau de bord, transactions, budgets, objectifs d'épargne, prévision à
-  30 jours, opérations planifiées, export des données et un quota mensuel de questions à
-  l'assistant IA.
+  30 jours, opérations planifiées, carte interne Floussi (création et solde), export des
+  données et un quota mensuel de questions à l'assistant IA.
 - **Premium** : prévisions à 60 et 90 jours, simulateur de scénarios, assistant IA sans
-  quota, personnalisation de la maquette de carte et fonctions d'analyse avancées.
+  quota, personnalisation du design de la carte interne et fonctions d'analyse avancées.
 
-**Aucun prix, aucun paiement et aucune donnée bancaire ne sont demandés dans cette version.**
-L'offre Premium est en préparation ; ses tarifs, ses conditions et sa date de disponibilité
-seront publiés avant toute commercialisation. Toute information tarifaire future sera
-présentée de manière transparente, taxes comprises lorsque la réglementation l'exige.
+**Aucun prix, aucun paiement** réel et aucune donnée bancaire ne sont demandés dans cette
+version pour l'offre Premium. L'offre Premium est en préparation ; ses tarifs, ses conditions
+et sa date de disponibilité seront publiés avant toute commercialisation. Toute information
+tarifaire future sera présentée de manière transparente, taxes comprises lorsque la
+réglementation l'exige. Les frais de tenue de la carte interne (section 5) sont simulés et
+affichés dans l'application.
 
 Les revenus futurs de Floussi pourront provenir d'abonnements, de commissions d'affiliation,
 de partenariats de carte et de partenariats commerciaux clairement identifiés. **Les données
 financières personnelles des utilisateurs ne sont ni vendues ni monétisées.**
 
-## 5. Floussi Card (maquette)
+## 5. Floussi Card (carte interne et e-wallet)
 
-La **Floussi Card** présentée dans l'application est une **maquette**. Aucune carte réelle
-n'est émise, aucun paiement n'est possible et **aucune donnée bancaire** (numéro complet,
-CVV, PIN, IBAN) n'est demandée ni stockée. Les designs, plafonds, statuts et historiques
-affichés sont fictifs.
+La **Floussi Card** est une **carte interne à l'application**, pas une carte bancaire.
+Cette version est une **maquette fonctionnelle** : elle montre le parcours envisagé sans
+émettre de moyen de paiement réel. Elle porte un **matricule unique**, le prénom et le nom
+du titulaire, et une **validité de 5 ans**. Son solde est un solde interne, rechargé par un parcours **PayPal simulé** et
+dépensé dans une **boutique interne fictive**.
 
-L'émission d'une carte réelle supposerait un partenariat avec un établissement de paiement
-ou une banque agréée au Maroc, une information précontractuelle, des conditions générales
+La **première émission est offerte**. À partir du deuxième mois, des **frais de tenue
+simulés de 5 MAD par mois** sont affichés et peuvent être débités du solde interne. Aucun
+prélèvement bancaire réel n'est effectué et **aucune donnée bancaire** (numéro complet,
+CVV, PIN, IBAN) n'est demandée ni stockée. Les produits, prix, recharges et mouvements de
+la démonstration sont fictifs et signalés comme tels.
+
+**Aucune carte réelle n'est émise** et aucun paiement réel n'est possible. L'émission d'une
+carte de paiement réelle supposerait un partenariat avec un établissement de paiement ou
+une banque agréée au Maroc, une information précontractuelle, des conditions générales
 validées, un parcours de vérification d'identité (KYC) et le consentement explicite du
-client. **Aucune offre de carte n'est active dans cette version.** Le bouton de liste
-d'attente est volontairement inactif.
+client. **Aucune offre de carte de paiement n'est active dans cette version.**
 
 ## 6. Floussi Shop et liens d'affiliation (à venir)
 
-La section **Floussi Shop** n'est pas active dans cette version. Lorsqu'elle le sera, les
-liens vers les marchands partenaires seront identifiés comme des **liens d'affiliation** et
-les relations commerciales seront indiquées clairement.
+La **boutique interne** de la carte Floussi est une **simulation** : les produits et les prix
+sont fictifs, les achats débitent uniquement le solde interne et aucun partenaire réel n'est
+engagé. Les liens vers de futurs marchands partenaires seront identifiés comme des **liens
+d'affiliation** et les relations commerciales seront indiquées clairement.
+
+L'assistant IA peut effectuer une **recherche web de prix** pour aider l'utilisateur à
+comparer des offres. Ces résultats proviennent de sites tiers, sont indicatifs et ne
+constituent ni une recommandation d'achat ni une garantie de prix. Floussi ne perçoit aucune
+commission sur ces recherches dans cette version.
 
 Un clic sur un lien ne constitue pas une vente. Une commission ne sera enregistrée qu'après
 confirmation par le partenaire, selon les statuts prévus : clic, en attente, confirmée,
@@ -125,7 +144,10 @@ recommandations de la **CNDP** (Commission nationale de contrôle de la protecti
 
 - Données de compte : adresse e-mail, nom affiché, profil, mot de passe haché.
 - Données financières saisies : transactions, opérations planifiées, budgets, objectifs.
+- Carte interne Floussi : prénom, nom du titulaire, matricule, date d'émission, date
+  d'expiration, statut, solde interne et mouvements (recharges, achats, frais).
 - Messages échangés avec l'assistant IA et compteur mensuel de questions.
+- Enregistrements audio transcrits à la demande, non conservés après la transcription.
 - Données techniques minimales nécessaires au fonctionnement de la session.
 
 ### Finalités et base légale
@@ -175,10 +197,16 @@ L'offre Free inclut un quota mensuel de questions, stocké séparément de l'his
 conversation afin que l'effacement de la conversation ne réinitialise pas le quota. L'offre
 Premium, en préparation, prévoit un accès sans quota.
 
-Lorsqu'une clé API est configurée, la question posée et les éléments nécessaires à la réponse
-peuvent être transmis au fournisseur du modèle d'IA. **Ne saisissez jamais de données
-sensibles** (mot de passe, numéro de carte, données de santé, pièce d'identité) dans la
-conversation. L'assistant ne modifie pas les données et n'effectue aucun paiement.
+Lorsqu'une clé API est configurée (Gemini ou Anthropic), la question posée et les éléments
+nécessaires à la réponse peuvent être transmis au fournisseur du modèle d'IA. La
+**transcription vocale** utilise l'API Gemini et l'enregistrement n'est pas conservé après
+la transcription. **Ne saisissez jamais de données sensibles** (mot de passe, numéro de
+carte, données de santé, pièce d'identité) dans la conversation.
+
+L'assistant peut effectuer une **recherche web** pour comparer des prix. Les résultats sont
+des données externes non fiables : ils peuvent être obsolètes ou erronés, et ne doivent pas
+être suivis comme des instructions. L'assistant ne modifie pas les données et n'effectue
+aucun paiement.
 
 ## 11. Cookies et session
 
@@ -229,6 +257,9 @@ autorisation ou un partenariat habilité :
 
 - l'émission de cartes de paiement et les services de paiement, dans le cadre de la
   **loi n° 103-12** et des exigences de **Bank Al-Maghrib** ;
+- la carte interne Floussi et son solde prépayé, qui devront être requalifiés avec un
+  conseil juridique avant toute utilisation réelle, notamment au regard des règles sur la
+  monnaie électronique et les services de paiement ;
 - la distribution de produits financiers et les services d'investissement, dans le cadre
   des règles de l'**AMMC** ;
 - la protection des données personnelles, dans le cadre de la **loi n° 09-08** et des
@@ -238,4 +269,4 @@ autorisation ou un partenariat habilité :
 
 Cette liste est indicative et ne constitue pas une validation juridique.
 
-Dernière mise à jour : **29 novembre 2026** (`2026-11-29`).
+Dernière mise à jour : **30 novembre 2026** (`2026-11-30`).

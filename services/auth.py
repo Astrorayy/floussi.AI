@@ -13,7 +13,7 @@ import os
 import re
 
 from database import repositories as repo
-from database.demo_data import DEMO_EMAILS, DEMO_NAMES, seed_demo_account
+from database.demo_data import DEMO_EMAILS, DEMO_NAMES, ensure_demo_wallet, seed_demo_account
 from services.categories import PROFILE_LABELS
 from services.models import User
 
@@ -108,7 +108,11 @@ def open_demo_account(profile: str) -> User:
         raise AuthError("Profil de démonstration inconnu.")
     found = repo.find_user_by_email(DEMO_EMAILS[profile])
     if found is not None:
-        return found[0]
+        user = found[0]
+        if user.is_demo:
+            # Les comptes de démonstration créés avant la carte interne en reçoivent une.
+            ensure_demo_wallet(user.id, user.profile)
+        return user
     user = repo.create_user(DEMO_EMAILS[profile], DEMO_NAMES[profile], profile, None, is_demo=True)
     seed_demo_account(user.id, profile)
     return user

@@ -42,7 +42,7 @@ FEATURE_LABELS = {
     FEATURE_SIMULATOR: "Simulateur de scénarios",
     FEATURE_AI_ASSISTANT: "Assistant IA",
     FEATURE_AI_ADVANCED: "Assistant IA avancé",
-    FEATURE_FLOUSSI_CARD: "Personnalisation de la Floussi Card",
+    FEATURE_FLOUSSI_CARD: "Personnalisation de la carte interne Floussi",
 }
 
 FEATURE_DESCRIPTIONS = {
@@ -51,7 +51,7 @@ FEATURE_DESCRIPTIONS = {
     FEATURE_SIMULATOR: "Testez un achat, un revenu ou un décalage de paiement sans modifier vos données.",
     FEATURE_AI_ASSISTANT: "Posez vos questions en français et obtenez des réponses calculées par l'application.",
     FEATURE_AI_ADVANCED: "Questions illimitées et analyses plus approfondies de vos habitudes.",
-    FEATURE_FLOUSSI_CARD: "Personnalisez la maquette, son plafond et consultez un historique fictif.",
+    FEATURE_FLOUSSI_CARD: "Personnalisez le design de votre carte interne (e-wallet).",
 }
 
 # Quota mensuel de l'assistant pour les comptes Free. Les comptes Premium et de
@@ -64,7 +64,7 @@ FREE_FEATURES = (
     "Prévision de base à 30 jours",
     "Opérations planifiées",
     f"Assistant IA : {FREE_AI_MONTHLY_QUOTA} questions par mois",
-    "Aperçu de la Floussi Card (maquette)",
+    "Carte interne Floussi : création, solde et recharge PayPal simulée",
     "Export de vos données",
 )
 
@@ -72,7 +72,7 @@ PREMIUM_BENEFITS = (
     "Prévisions à 60 et 90 jours",
     "Simulateur de scénarios (achat, revenu, décalage, fournisseur)",
     "Assistant IA illimité et analyses approfondies",
-    "Floussi Card : personnalisation, plafond et historique (maquette)",
+    "Floussi Card : personnalisation du design (carte interne)",
     "Rapports et alertes personnalisées avancés (à venir)",
 )
 
@@ -84,7 +84,7 @@ COMPARISON_ROWS = (
     ("Prévisions à 60 et 90 jours", "—", "Inclus"),
     ("Simulateur de scénarios", "—", "Inclus"),
     ("Assistant IA", f"{FREE_AI_MONTHLY_QUOTA} questions / mois", "Illimité"),
-    ("Floussi Card (maquette)", "Aperçu", "Personnalisation et historique"),
+    ("Carte interne Floussi (e-wallet)", "Création et solde", "Personnalisation du design"),
     ("Export de vos données", "Inclus", "Inclus"),
 )
 

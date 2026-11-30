@@ -132,6 +132,7 @@ alerts = analytics.build_alerts(
     fe.variation_pct(now.expense_cents, before.expense_cents),
 )
 recommendations = analytics.build_recommendations(user.profile, now, categories, goals, forecast)
+mood = analytics.mascot_expression(balance, forecast.end_balance_cents, budget_statuses, goals)
 
 section_title("Synthèse", "Faits, estimations et recommandations")
 synth_left, synth_right = st.columns(2)
@@ -140,7 +141,7 @@ with synth_left:
 with synth_right:
     with st.container(border=True):
         st.markdown(
-            f'<div class="fl-mascot-inline">{mascot_svg(36, expression="thinking", decorative=True)}'
+            f'<div class="fl-mascot-inline">{mascot_svg(40, expression=mood, decorative=True)}'
             "<p><strong>Recommandations</strong></p></div>",
             unsafe_allow_html=True,
         )
