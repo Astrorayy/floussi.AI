@@ -1,4 +1,4 @@
--- Schéma SmartBudget AI (SQLite).
+-- Schéma Floussi (SQLite).
 -- Montants stockés en centimes (entiers positifs). Dates au format ISO AAAA-MM-JJ.
 -- Toutes les données sont rattachées à un utilisateur (user_id).
 
@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     profile         TEXT    NOT NULL CHECK (profile IN ('student', 'individual', 'business')),
     password_hash   TEXT,
     is_demo         INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0, 1)),
+    plan            TEXT    NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'premium')),
     created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -66,3 +67,12 @@ CREATE TABLE IF NOT EXISTS conversation_history (
     created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_conversation_user ON conversation_history (user_id, id);
+
+-- Compteur mensuel de questions à l'assistant (quota Free). Séparé de
+-- l'historique pour qu'effacer la conversation ne réinitialise pas le quota.
+CREATE TABLE IF NOT EXISTS ai_usage (
+    user_id         INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    month           TEXT    NOT NULL CHECK (month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+    questions       INTEGER NOT NULL DEFAULT 0 CHECK (questions >= 0),
+    PRIMARY KEY (user_id, month)
+);

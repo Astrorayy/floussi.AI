@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from components.mascot import mascot_svg
 from components.session import log_in
 from services import auth
 from services.categories import PROFILE_LABELS
@@ -11,7 +12,8 @@ from services.categories import PROFILE_LABELS
 
 def render_login() -> None:
     st.markdown(
-        '<div class="sb-login-hero"><h1>SmartBudget <span style="color:#4A6FA5">AI</span></h1>'
+        f'<div class="sb-login-hero">{mascot_svg(82, expression="happy")}'
+        "<h1>Floussi <span>.AI</span></h1>"
         "<p>Comprenez votre argent, anticipez vos fins de mois et décidez plus sereinement.</p></div>",
         unsafe_allow_html=True,
     )
@@ -49,11 +51,16 @@ def render_login() -> None:
                     else:
                         log_in(user)
                         st.rerun()
+        st.caption(
+            "Un compte personnel démarre avec l'offre Free. Les fonctions Premium sont en préparation : "
+            "aucun paiement n'est demandé."
+        )
 
     with tab_demo:
         st.markdown(
             "Explorez l'application avec des **données fictives**. Ces comptes ne contiennent aucune "
-            "information personnelle et sont clairement identifiés dans l'interface."
+            "information personnelle et sont clairement identifiés dans l'interface. "
+            "Ils donnent accès à toutes les fonctions, y compris Premium."
         )
         columns = st.columns(3)
         for column, (profile_key, label) in zip(columns, PROFILE_LABELS.items()):
@@ -64,3 +71,7 @@ def render_login() -> None:
             "Les comptes de démonstration sont accessibles sans mot de passe. Ne saisissez jamais "
             "de données réelles dans un compte de démonstration."
         )
+
+    st.divider()
+    st.page_link("pages/legal.py", label="Mentions légales", icon=":material/gavel:")
+    st.caption("Floussi n'est pas un conseil financier. Montants en dirhams (MAD).")

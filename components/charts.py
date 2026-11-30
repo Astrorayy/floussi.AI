@@ -6,37 +6,45 @@ from typing import Sequence
 
 import plotly.graph_objects as go
 
+from components.tokens import CHART_PALETTE, COLORS
 from services.finance_engine import BudgetStatus, CategoryAmount, MonthTotals
 from services.forecasting import KIND_OBSERVED, ForecastResult, ScenarioResult
 from services.formatting import format_month_short, format_percent
 from services.money import format_mad
 
-NAVY = "#1E2A44"
-BLUE = "#4A6FA5"
-LIGHT_BLUE = "#9DB7D5"
-GREEN = "#2F7D5B"
-RED = "#B4534A"
-AMBER = "#B7791F"
-GREY = "#9CA3AF"
-GRID = "#EEF0F3"
-PALETTE = [NAVY, BLUE, LIGHT_BLUE, GREEN, AMBER, RED, GREY, "#C9D6E8", "#6B8E7F", "#8C7A9B"]
+NAVY = COLORS["ink"]
+BLUE = COLORS["emerald"]
+LIGHT_BLUE = COLORS["sky"]
+GREEN = COLORS["mint"]
+RED = COLORS["coral"]
+AMBER = COLORS["gold"]
+GREY = COLORS["muted"]
+GRID = COLORS["surface_alt"]
+PALETTE = CHART_PALETTE
 CHART_CONFIG = {"displayModeBar": False, "responsive": True}
 
 
-def _layout(fig: go.Figure, height: int, *, legend: dict | None = None, showlegend: bool = True) -> go.Figure:
+def _layout(
+    fig: go.Figure,
+    height: int,
+    *,
+    legend: dict | None = None,
+    showlegend: bool = True,
+    margin: dict | None = None,
+) -> go.Figure:
     fig.update_layout(
         height=height,
         template="plotly_white",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=8, r=8, t=40, b=8),
-        font=dict(family="Inter, Segoe UI, sans-serif", size=12, color="#374151"),
+        margin=margin or dict(l=8, r=8, t=40, b=8),
+        font=dict(family="Inter, Segoe UI, sans-serif", size=12, color=COLORS["text"]),
         legend=legend or dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         showlegend=showlegend,
         hoverlabel=dict(bgcolor="white", font_size=12),
     )
-    fig.update_xaxes(showgrid=False, linecolor="#E5E7EB")
-    fig.update_yaxes(gridcolor=GRID, zerolinecolor="#E5E7EB")
+    fig.update_xaxes(showgrid=False, linecolor=COLORS["border"])
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor=COLORS["border"])
     return fig
 
 
@@ -53,11 +61,23 @@ def expense_donut(categories: Sequence[CategoryAmount], total_cents: int) -> go.
         textinfo="none",
     ))
     fig.update_layout(annotations=[dict(
-        text=f"<b>{format_mad(total_cents)}</b><br><span style='font-size:11px;color:#6B7280'>dépenses</span>",
+        text=f"<b>{format_mad(total_cents)}</b><br><span style='font-size:11px;color:{COLORS['muted']}'>dépenses</span>",
         showarrow=False,
         font=dict(size=15, color=NAVY),
     )])
-    return _layout(fig, 340, legend=dict(orientation="v", x=1.0, y=0.5), showlegend=True)
+    return _layout(
+        fig,
+        380,
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.04,
+            xanchor="center",
+            x=0.5,
+            font=dict(size=11),
+        ),
+        margin=dict(l=4, r=4, t=36, b=8),
+    )
 
 
 def income_expense_trend(months: Sequence[MonthTotals]) -> go.Figure:
@@ -144,7 +164,7 @@ def budget_chart(statuses: Sequence[BudgetStatus]) -> go.Figure:
         y=categories,
         x=[s.planned_cents / 100 for s in statuses],
         orientation="h",
-        marker_color="#D1D5DB",
+        marker_color=COLORS["surface_alt"],
         customdata=[format_mad(s.planned_cents) for s in statuses],
         hovertemplate="%{y}<br>Prévu : %{customdata}<extra></extra>",
     ))

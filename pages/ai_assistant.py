@@ -6,9 +6,12 @@ from datetime import date
 
 import streamlit as st
 
+from components.mascot import mascot_svg
+from components.paywall import paywall
 from components.session import require_user
 from components.widgets import demo_notice, page_header, section_title
 from database import repositories as repo
+from services import plans
 from services.ai_agent import AgentError, answer_question
 from services.categories import BUSINESS
 from services.config import load_ai_settings
@@ -44,6 +47,22 @@ page_header("Assistant IA", "Posez vos questions sur votre budget, vos dépenses
 if user.is_demo:
     demo_notice()
 
+month = today.strftime("%Y-%m")
+used = repo.ai_questions_used(user.id, month)
+remaining = plans.ai_quota_remaining(user, used)
+quota_label = plans.ai_quota_label(user, used)
+plan_chip = "" if plans.is_premium(user) else '<span class="fl-plan-badge free">Free</span>'
+st.markdown(
+    f'<div class="fl-quota"><strong>Assistant</strong><span>{quota_label}</span>{plan_chip}</div>',
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    f'<div class="fl-mascot-inline">{mascot_svg(46, expression="thinking", decorative=True)}'
+    "<p>Je réponds à partir des calculs de l'application, jamais à partir d'un chiffre inventé.</p></div>",
+    unsafe_allow_html=True,
+)
+
 if settings.enabled:
     st.success(f"Assistant connecté au modèle {settings.model}. Les montants sont calculés par l'application.")
 else:
@@ -55,10 +74,13 @@ else:
 
 suggestions = SUGGESTIONS.get(user.profile, SUGGESTIONS["student"])
 section_title("Questions suggérées")
-columns = st.columns(2)
-for index, question in enumerate(suggestions):
-    if columns[index % 2].button(question, key=f"suggest_{index}", width="stretch"):
-        st.session_state[PENDING_KEY] = question
+if remaining == 0:
+    st.caption("Quota mensuel atteint : les suggestions seront de nouveau disponibles le mois prochain.")
+else:
+    columns = st.columns(2)
+    for index, question in enumerate(suggestions):
+        if columns[index % 2].button(question, key=f"suggest_{index}", width="stretch"):
+            st.session_state[PENDING_KEY] = question
 
 history = repo.list_messages(user.id)
 top_bar = st.columns([4, 1])
@@ -71,10 +93,24 @@ for message in history:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
+if remaining == 0:
+    paywall(
+        user,
+        plans.FEATURE_AI_ADVANCED,
+        title="Votre quota mensuel est atteint",
+        description=(
+            f"L'offre Free inclut {plans.FREE_AI_MONTHLY_QUOTA} questions par mois. "
+            "Votre historique reste conservé ; le quota se renouvelle le mois prochain. "
+            "L'offre Premium est en préparation."
+        ),
+    )
+    st.stop()
+
 prompt = st.chat_input("Posez votre question (ex. « Où va mon argent ? »)", max_chars=500)
 question = prompt or st.session_state.pop(PENDING_KEY, None)
 if question:
     repo.add_message(user.id, "user", question)
+    answered = False
     with st.spinner("Analyse de vos données…"):
         try:
             reply = answer_question(
@@ -87,8 +123,11 @@ if question:
                 today=today,
             )
             content = reply.text
+            answered = True
         except AgentError as exc:
             content = f"Je n'ai pas pu répondre : {exc}"
+    if answered:
+        repo.increment_ai_usage(user.id, month)
     repo.add_message(user.id, "assistant", content)
     st.rerun()
 

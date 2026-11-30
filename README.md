@@ -1,8 +1,11 @@
-# SmartBudget AI
+# Floussi
 
 Plateforme de gestion financière intelligente pour étudiants, particuliers et petites entreprises ou freelances.
 Elle transforme vos opérations en indicateurs clairs, prévisions, alertes, simulations de scénarios et
 recommandations, avec un assistant IA. **Tous les montants sont en dirhams (MAD).**
+
+> Floussi est le nom commercial. Certains identifiants internes (`smartbudget.db`,
+> `SMARTBUDGET_DB_PATH`, adresses de démonstration) sont conservés pour compatibilité.
 
 ## Fonctionnalités
 
@@ -13,7 +16,31 @@ recommandations, avec un assistant IA. **Tous les montants sont en dirhams (MAD)
 - **Simulateur** : achat, revenu, réduction de dépenses, décalage d'encaissement, paiement fournisseur. Lecture seule.
 - **Objectifs** : montant cible, épargne déjà réalisée, échéance, épargne mensuelle nécessaire.
 - **Assistant IA** : questions en français, réponses fondées sur des calculs Python. Mode démonstration sans clé API.
-- **Paramètres** : profil, mot de passe, export CSV, suppression des données.
+- **Floussi Card** : maquette personnalisable (5 designs, nom, plafond, gel, historique fictif), sans émission,
+  sans paiement et sans collecte de données bancaires.
+- **Offres Free / Premium** : les fonctions de base restent gratuites ; l'assistant IA Free est limité à
+  5 questions par mois ; les prévisions 60/90 jours, le simulateur, l'IA illimitée et la personnalisation de la
+  carte sont réservés à Premium. Aucun paiement n'est traité. Une page **Offres** compare les deux niveaux.
+- **Mentions légales** : éditeur, offres, données personnelles, assistant IA, carte, Shop, Invest, rôles des
+  partenaires et limites du service (document provisoire).
+- **Identité** : palette officielle (vert pétrole, sauge, ivoire, terracotta, or doux, charbon), thème clair,
+  aperçu de thème sombre et mascotte « Flo » avec six expressions.
+- **Paramètres** : profil, offre, mot de passe, export CSV, suppression des données.
+
+## Offres
+
+| Fonction | Free | Premium |
+|---|---|---|
+| Tableau de bord, transactions, budgets, objectifs | Oui | Oui |
+| Prévision à 30 jours et opérations planifiées | Oui | Oui |
+| Prévisions à 60 et 90 jours | Non | Oui |
+| Simulateur de scénarios | Non | Oui |
+| Assistant IA | 5 questions / mois | Illimité |
+| Floussi Card (maquette) | Aperçu | Personnalisation et historique |
+| Export des données | Oui | Oui |
+
+Les comptes de démonstration bénéficient de toutes les fonctions. L'offre Premium est **en préparation** :
+aucun prix, aucun paiement et aucune donnée bancaire ne sont demandés dans cette version.
 
 ## Installation
 
@@ -41,7 +68,8 @@ entièrement ; l'assistant passe en **mode démonstration** (réponses calculée
 | `ANTHROPIC_API_KEY` | Clé API (facultative) | vide |
 | `ANTHROPIC_MODEL` | Modèle utilisé | `claude-sonnet-4-5` |
 | `AI_TIMEOUT_SECONDS` | Délai maximal d'attente de l'API | `30` |
-| `SMARTBUDGET_DB_PATH` | Emplacement de la base SQLite | `data/smartbudget.db` |
+| `FLOUSSI_DB_PATH` | Emplacement de la base SQLite (prioritaire) | `data/smartbudget.db` |
+| `SMARTBUDGET_DB_PATH` | Ancien nom, encore accepté | `data/smartbudget.db` |
 
 ## Lancement
 
@@ -62,13 +90,17 @@ pytest
 
 Les tests couvrent : montants et formats MAD, soldes, périodes, catégories, budgets, objectifs, prévisions,
 trésorerie professionnelle, simulations sans modification des données, isolation entre utilisateurs,
-contraintes SQL, hachage des mots de passe et comportement de l'assistant (outils autorisés, erreurs API).
+contraintes SQL, hachage des mots de passe, comportement de l'assistant (outils autorisés, erreurs API),
+offres Free/Premium, quota IA mensuel et migration de schéma, designs et absence de données bancaires dans la
+maquette de carte, palette et contrastes WCAG, expressions de la mascotte, mentions légales.
 
 ## Structure du projet
 
 ```
 app.py                  Point d'entrée : connexion, navigation
-pages/                  Une page par section (dashboard, transactions, budgets, forecasts, goals, ai_assistant, settings)
+assets/favicon.png      Icône de l'application
+pages/                  Une page par section (dashboard, transactions, budgets, forecasts,
+                        goals, ai_assistant, card, plans, settings, legal)
 services/
   money.py              Montants en centimes, parsing et formatage MAD
   finance_engine.py     Calculs purs : soldes, périodes, catégories, budgets, objectifs, validations
@@ -78,15 +110,24 @@ services/
   llm_client.py         Client HTTP minimal de l'API IA, erreurs traduites
   auth.py               Comptes, hachage PBKDF2, comptes de démonstration
   categories.py         Catégories par profil
+  plans.py              Offres Free/Premium et droits d'accès
+  floussi_card.py       Designs, plafonds et historique fictif de la carte (aucune donnée bancaire)
+  legal.py              Chargement et vérification des mentions légales
   models.py, config.py, formatting.py
 database/
   schema.sql            Tables, contraintes, index
-  connection.py         Connexion SQLite, initialisation automatique
+  connection.py         Connexion SQLite, initialisation automatique et migrations
   repositories.py       Requêtes paramétrées, filtrées par user_id
   demo_data.py          Génération déterministe des données de démonstration
-components/             Thème, barre latérale, cartes, graphiques Plotly, formulaires
+components/
+  theme.py              CSS des thèmes clair et sombre, composants visuels
+  tokens.py             Jetons de design (palette officielle, espaces, rayons, contrastes)
+  mascot.py             Mascotte Flo en SVG inline, six expressions
+  paywall.py            Badges d'offre et barrières Premium
+  auth_view.py, sidebar.py, metric_cards.py, charts.py, widgets.py, transaction_form.py
 tests/                  Tests automatisés (pytest)
 docs/hypotheses_previsions.md   Hypothèses des prévisions et des simulations
+docs/mentions_legales.md        Mentions légales provisoires (à valider par un juriste)
 ```
 
 ## Sécurité et limites du prototype
@@ -96,14 +137,22 @@ docs/hypotheses_previsions.md   Hypothèses des prévisions et des simulations
 - Les requêtes SQL sont paramétrées. Les contraintes `CHECK` empêchent les montants nuls ou négatifs.
 - La clé API n'est jamais affichée ni journalisée.
 - L'assistant ne peut ni virer, ni payer, ni modifier de données. Ses outils sont en lecture seule.
+- Le quota IA Free est stocké dans une table séparée de l'historique : effacer la conversation ne le réinitialise pas.
+- La Floussi Card est une maquette : aucun numéro complet, CVV, PIN ou IBAN n'est demandé ni stocké.
+  Les designs, plafonds, statuts et historiques sont fictifs et signalés comme tels.
+- Les mentions légales sont provisoires et contiennent des champs `[À COMPLÉTER]` à faire valider.
 
 **Avant tout déploiement public**, il faudra au minimum :
 - ajouter une limitation des tentatives de connexion et une gestion des sessions côté serveur ;
 - servir l'application en HTTPS et protéger la base (ou migrer vers PostgreSQL) ;
 - remplacer les comptes de démonstration accessibles sans mot de passe par un environnement séparé ;
 - ajouter une politique de sauvegarde, de journalisation et de conformité aux règles de protection des données personnelles ;
-- faire relire les calculs et les textes juridiques (ce logiciel n'est pas un conseil financier).
+- faire relire les calculs et les textes juridiques (ce logiciel n'est pas un conseil financier) ;
+- valider les mentions légales, la politique de confidentialité et les droits CNDP avec un juriste ;
+- conclure un partenariat avec un établissement de paiement agréé avant toute émission de carte réelle.
 
 ## Documentation
 
 Les hypothèses des prévisions et des simulations sont détaillées dans [docs/hypotheses_previsions.md](docs/hypotheses_previsions.md).
+Les mentions légales provisoires sont dans [docs/mentions_legales.md](docs/mentions_legales.md) et sont affichées
+dans la page **Mentions légales** de l'application.

@@ -15,9 +15,14 @@ NEGATIVE = "negative"
 
 def metric_card(label: str, value: str, hint: str | None = None, tone: str = NEUTRAL) -> None:
     hint_html = f'<div class="sb-hint {tone}">{escape(hint)}</div>' if hint else ""
+    number, unit = value, ""
+    marker = "\u00a0MAD"
+    if value.endswith(marker):
+        number, unit = value[: -len(marker)], "MAD"
+    unit_html = f' <span class="sb-unit">{unit}</span>' if unit else ""
     st.markdown(
         f'<div class="sb-card"><div class="sb-label">{escape(label)}</div>'
-        f'<div class="sb-value">{escape(value)}</div>{hint_html}</div>',
+        f'<div class="sb-value">{escape(number)}{unit_html}</div>{hint_html}</div>',
         unsafe_allow_html=True,
     )
 

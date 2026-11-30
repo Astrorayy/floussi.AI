@@ -13,6 +13,7 @@ from typing import Sequence
 
 from database.connection import connect
 from services.models import Budget, Goal, PlannedTransaction, Transaction, User
+from services.plans import FREE, validate_plan
 
 
 class DuplicateEmailError(ValueError):
@@ -30,6 +31,7 @@ def _user(row: sqlite3.Row) -> User:
         name=row["name"],
         profile=row["profile"],
         is_demo=bool(row["is_demo"]),
+        plan=row["plan"],
     )
 
 
@@ -81,12 +83,21 @@ def _goal(row: sqlite3.Row) -> Goal:
 
 # --- Utilisateurs ---------------------------------------------------------
 
-def create_user(email: str, name: str, profile: str, password_hash: str | None, is_demo: bool = False) -> User:
+def create_user(
+    email: str,
+    name: str,
+    profile: str,
+    password_hash: str | None,
+    is_demo: bool = False,
+    plan: str = FREE,
+) -> User:
+    plan = validate_plan(plan)
     with connect() as conn:
         try:
             cursor = conn.execute(
-                "INSERT INTO users (email, name, profile, password_hash, is_demo) VALUES (?, ?, ?, ?, ?)",
-                (email, name, profile, password_hash, int(is_demo)),
+                "INSERT INTO users (email, name, profile, password_hash, is_demo, plan) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (email, name, profile, password_hash, int(is_demo), plan),
             )
         except sqlite3.IntegrityError as exc:
             raise DuplicateEmailError("Un compte existe déjà avec cette adresse e-mail.") from exc
@@ -130,10 +141,25 @@ def update_password_hash(user_id: int, password_hash: str) -> bool:
     return cursor.rowcount > 0
 
 
+def update_user_plan(user_id: int, plan: str) -> bool:
+    """Change l'offre d'un compte. Réservé à l'administration et aux tests."""
+    plan = validate_plan(plan)
+    with connect() as conn:
+        cursor = conn.execute("UPDATE users SET plan = ? WHERE id = ?", (plan, user_id))
+    return cursor.rowcount > 0
+
+
 def delete_user_data(user_id: int) -> None:
     """Supprime toutes les données d'un utilisateur, sans supprimer son compte."""
     with connect() as conn:
-        for table in ("transactions", "planned_transactions", "budgets", "financial_goals", "conversation_history"):
+        for table in (
+            "transactions",
+            "planned_transactions",
+            "budgets",
+            "financial_goals",
+            "conversation_history",
+            "ai_usage",
+        ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
 
 
@@ -349,3 +375,28 @@ def list_messages(user_id: int, limit: int = 40) -> list[dict[str, str]]:
 def clear_messages(user_id: int) -> None:
     with connect() as conn:
         conn.execute("DELETE FROM conversation_history WHERE user_id = ?", (user_id,))
+
+
+def ai_questions_used(user_id: int, month: str) -> int:
+    """Questions posées à l'assistant pendant un mois (`AAAA-MM`)."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT questions FROM ai_usage WHERE user_id = ? AND month = ?",
+            (user_id, month),
+        ).fetchone()
+    return int(row["questions"]) if row else 0
+
+
+def increment_ai_usage(user_id: int, month: str) -> int:
+    """Incrémente le compteur mensuel et renvoie la nouvelle valeur."""
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO ai_usage (user_id, month, questions) VALUES (?, ?, 1) "
+            "ON CONFLICT(user_id, month) DO UPDATE SET questions = questions + 1",
+            (user_id, month),
+        )
+        row = conn.execute(
+            "SELECT questions FROM ai_usage WHERE user_id = ? AND month = ?",
+            (user_id, month),
+        ).fetchone()
+    return int(row["questions"])

@@ -356,7 +356,7 @@ def execute_tool(name: str, args: Any, snap: Snapshot, tools: dict[str, ToolSpec
 
 def _system_prompt(snap: Snapshot) -> str:
     return (
-        "Tu es l'assistant financier de SmartBudget AI, une application de gestion budgétaire.\n"
+        "Tu es l'assistant financier de Floussi, une application de gestion budgétaire.\n"
         f"Profil de l'utilisateur : {profile_label(snap.profile)}. Date du jour : {format_date(snap.today)}.\n\n"
         "Règles impératives :\n"
         "- N'effectue jamais de calcul de montant toi-même et n'invente aucun chiffre. "

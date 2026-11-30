@@ -7,7 +7,9 @@ from datetime import date
 import streamlit as st
 
 from components import charts
+from components.mascot import mascot_svg
 from components.metric_cards import NEGATIVE, NEUTRAL, POSITIVE, metric_card, variation_hint
+from components.paywall import premium_teaser
 from components.session import require_user
 from components.transaction_form import transaction_form
 from components.widgets import (
@@ -47,7 +49,7 @@ transactions = repo.list_transactions(user.id)
 planned = repo.list_planned(user.id)
 if not transactions and not planned:
     empty_state(
-        "Bienvenue sur SmartBudget AI",
+        "Bienvenue sur Floussi",
         "Ajoutez votre première transaction avec le bouton « ＋ Transaction ». "
         "Vos indicateurs, graphiques et alertes apparaîtront ici.",
     )
@@ -98,6 +100,7 @@ with cards[3]:
         forecast_tone,
     )
 
+premium_teaser(user)
 st.write("")
 left, right = st.columns([2, 3])
 categories = fe.totals_by_category(transactions, fe.EXPENSE, period)
@@ -136,7 +139,11 @@ with synth_left:
     alert_block(alerts)
 with synth_right:
     with st.container(border=True):
-        st.markdown("**Recommandations**")
+        st.markdown(
+            f'<div class="fl-mascot-inline">{mascot_svg(36, expression="thinking", decorative=True)}'
+            "<p><strong>Recommandations</strong></p></div>",
+            unsafe_allow_html=True,
+        )
         for item in recommendations:
             st.markdown(f"- {item}")
         st.caption("Les estimations sont indicatives et ne constituent pas une garantie.")

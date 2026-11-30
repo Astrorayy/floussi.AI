@@ -5,11 +5,12 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from components import theme
 from components.session import log_out, require_user
 from components.widgets import demo_notice, page_header, section_title
 from database import repositories as repo
 from database.demo_data import reset_demo_account
-from services import auth
+from services import auth, plans
 from services.categories import PROFILE_LABELS
 from services.config import load_ai_settings
 from services.finance_engine import INCOME
@@ -19,6 +20,21 @@ user = require_user()
 page_header("Paramètres", "Votre profil, la sécurité de votre compte et la gestion de vos données.")
 if user.is_demo:
     demo_notice()
+
+section_title("Apparence", "Le thème clair est recommandé pour lire les montants ; le sombre reste un aperçu.")
+current_mode = theme.current_theme()
+choice = st.radio(
+    "Thème",
+    ["Clair", "Sombre"],
+    index=1 if current_mode == theme.DARK else 0,
+    horizontal=True,
+    key="theme_choice",
+)
+wanted = theme.DARK if choice == "Sombre" else theme.LIGHT
+if wanted != current_mode:
+    st.session_state[theme.THEME_KEY] = wanted
+    st.rerun()
+st.caption("Le thème sombre couvre l'interface principale ; certains menus natifs peuvent rester clairs.")
 
 section_title("Profil", "Le profil adapte les catégories et les indicateurs affichés.")
 with st.form("profile_form"):
@@ -34,8 +50,24 @@ with st.form("profile_form"):
             st.error("Le nom affiché ne peut pas être vide.")
         else:
             repo.update_user(user.id, name.strip(), profile)
-            st.toast("Profil mis à jour.", icon="✅")
+            st.toast("Profil mis à jour.", icon=":material/check_circle:")
             st.rerun()
+
+section_title("Mon offre", "Les fonctions incluses dans votre compte.")
+st.markdown(f"**{plans.display_plan_label(user)}**")
+if plans.is_premium(user):
+    st.caption(
+        "Les prévisions à 60/90 jours, le simulateur, l'assistant IA illimité et la personnalisation "
+        "de la Floussi Card sont accessibles. Les comptes de démonstration bénéficient de toutes les fonctions."
+    )
+else:
+    st.caption(
+        "L'offre Free inclut le tableau de bord, les transactions, les budgets, les objectifs, "
+        "la prévision à 30 jours, les opérations planifiées et "
+        f"{plans.FREE_AI_MONTHLY_QUOTA} questions à l'assistant IA par mois. "
+        "L'offre Premium est en préparation : aucun paiement n'est demandé dans cette version."
+    )
+    st.page_link("pages/plans.py", label="Comparer les offres", icon=":material/workspace_premium:")
 
 if not user.is_demo:
     section_title("Mot de passe")
@@ -52,7 +84,7 @@ if not user.is_demo:
                 except auth.AuthError as exc:
                     st.error(str(exc))
                 else:
-                    st.toast("Mot de passe modifié.", icon="🔒")
+                    st.toast("Mot de passe modifié.", icon=":material/lock:")
 
 section_title("Exporter mes données", "Téléchargez vos opérations au format CSV, montants en MAD.")
 transactions = repo.list_transactions(user.id)
@@ -70,7 +102,7 @@ if transactions:
     st.download_button(
         "Télécharger le CSV",
         export.to_csv(index=False).encode("utf-8-sig"),
-        file_name="smartbudget_transactions.csv",
+        file_name="floussi_transactions.csv",
         mime="text/csv",
     )
 else:
@@ -81,14 +113,14 @@ if user.is_demo:
     confirm_reset = st.checkbox("Je confirme la réinitialisation des données de démonstration")
     if st.button("Réinitialiser les données", disabled=not confirm_reset):
         reset_demo_account(user.id, user.profile)
-        st.toast("Données de démonstration recréées.", icon="🔄")
+        st.toast("Données de démonstration recréées.", icon=":material/refresh:")
         st.rerun()
 else:
     section_title("Supprimer mes données", "Efface toutes vos opérations, budgets et objectifs. Action irréversible.")
     confirm_delete = st.checkbox("Je comprends que cette suppression est définitive")
     if st.button("Supprimer toutes mes données", type="primary", disabled=not confirm_delete):
         repo.delete_user_data(user.id)
-        st.toast("Vos données ont été supprimées.", icon="🗑️")
+        st.toast("Vos données ont été supprimées.", icon=":material/delete:")
         log_out()
         st.rerun()
 
@@ -98,5 +130,7 @@ st.markdown(
     f"- Assistant : {'connecté (' + settings.model + ')' if settings.enabled else 'mode démonstration (aucune clé API configurée)'}\n"
     "- Les clés API ne sont jamais affichées dans l'interface ni dans les journaux.\n"
     "- Les mots de passe sont stockés sous forme hachée (PBKDF2-SHA256, sel aléatoire).\n"
+    "- La Floussi Card est une maquette : aucune carte réelle, aucun paiement, aucune donnée bancaire.\n"
+    "- Les mentions légales sont provisoires et doivent être validées par un juriste.\n"
     "- Ce prototype est local : consultez le README avant tout déploiement public."
 )

@@ -1,6 +1,9 @@
 # Instructions pour les agents de développement
 
-Ce fichier guide toute personne ou tout agent qui modifie SmartBudget AI.
+Ce fichier guide toute personne ou tout agent qui modifie Floussi (ex-SmartBudget AI).
+
+> Le nom commercial est **Floussi**. Certains identifiants internes (`smartbudget.db`,
+> `SMARTBUDGET_DB_PATH`, adresses de démonstration) sont conservés pour compatibilité.
 
 ## Principes non négociables
 

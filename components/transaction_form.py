@@ -92,6 +92,6 @@ def transaction_form(
     else:
         repo.add_transaction(user.id, tx_type, amount_cents, category, occurred_on, description)
         message = f"Transaction enregistrée : {format_mad(amount_cents)}."
-    st.toast(message, icon="✅")
+    st.toast(message, icon=":material/check_circle:")
     if on_saved:
         on_saved()

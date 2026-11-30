@@ -8,11 +8,13 @@ import streamlit as st
 
 from components import charts
 from components.metric_cards import NEGATIVE, NEUTRAL, POSITIVE, metric_card
+from components.paywall import paywall
 from components.session import require_user
 from components.widgets import alert_block, demo_notice, empty_state, page_header, section_title
 from database import repositories as repo
 from services import finance_engine as fe
 from services import forecasting as fc
+from services import plans
 from services.analytics import Alert
 from services.categories import BUSINESS, expense_categories, income_categories
 from services.formatting import format_date
@@ -25,7 +27,6 @@ SCENARIOS = [
     "Retarder un encaissement client",
     "Ajouter un paiement fournisseur",
 ]
-HORIZONS = [30, 60, 90]
 
 user = require_user()
 today = date.today()
@@ -40,7 +41,14 @@ if user.is_demo:
 transactions = repo.list_transactions(user.id)
 pending = repo.list_planned(user.id)
 
-horizon = st.selectbox("Horizon", HORIZONS, index=0, format_func=lambda d: f"{d} prochains jours", key="fc_horizon")
+horizons = (
+    plans.PREMIUM_FORECAST_HORIZONS
+    if plans.can_access(user, plans.FEATURE_EXTENDED_FORECAST)
+    else plans.FREE_FORECAST_HORIZONS
+)
+horizon = st.selectbox("Horizon", horizons, index=0, format_func=lambda d: f"{d} prochains jours", key="fc_horizon")
+if not plans.can_access(user, plans.FEATURE_EXTENDED_FORECAST):
+    st.caption("Les horizons 60 et 90 jours sont inclus dans l'offre Premium.")
 forecast = fc.forecast_balance(transactions, pending, today, horizon)
 
 if not transactions and not pending:
@@ -126,7 +134,7 @@ with col_form:
                 st.error(str(exc))
             else:
                 repo.add_planned(user.id, tx_type, cents, clean_category, on, clean_description)
-                st.toast("Opération planifiée.", icon="📅")
+                st.toast("Opération planifiée.", icon=":material/calendar_month:")
                 st.rerun()
 
 with col_list:
@@ -146,7 +154,7 @@ with col_list:
                 repo.add_transaction(user.id, item.type, item.amount_cents, item.category,
                                      min(item.planned_on, today), item.description)
                 repo.set_planned_status(user.id, item.id, "done")
-                st.toast("Enregistrée comme opération réelle.", icon="✅")
+                st.toast("Enregistrée comme opération réelle.", icon=":material/check_circle:")
                 st.rerun()
             if btn_cancel.button("Annuler", key=f"cancel_{item.id}"):
                 repo.set_planned_status(user.id, item.id, "cancelled")
@@ -154,6 +162,15 @@ with col_list:
 
 section_title("Simulateur de scénarios",
               "Testez l'effet d'une décision. Aucune donnée n'est modifiée : la simulation reste temporaire.")
+if not plans.can_access(user, plans.FEATURE_SIMULATOR):
+    paywall(
+        user,
+        plans.FEATURE_SIMULATOR,
+        title="Le simulateur de scénarios est inclus dans Premium",
+        description="Testez un achat, un revenu ou un décalage de paiement sans modifier vos données.",
+    )
+    st.stop()
+
 scenario_name = st.selectbox("Scénario", SCENARIOS, key="sim_scenario")
 scenario = None
 error_message = None

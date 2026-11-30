@@ -95,5 +95,5 @@ else:
         if st.button("Supprimer", type="primary", disabled=not confirm, key="tx_delete"):
             if repo.delete_transaction(user.id, selected):
                 st.session_state.pop(EDIT_KEY, None)
-                st.toast("Opération supprimée.", icon="🗑️")
+                st.toast("Opération supprimée.", icon=":material/delete:")
                 st.rerun()

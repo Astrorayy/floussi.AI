@@ -13,6 +13,7 @@ class User:
     name: str
     profile: str
     is_demo: bool = False
+    plan: str = "free"
 
 
 @dataclass(frozen=True)

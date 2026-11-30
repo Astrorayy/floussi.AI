@@ -44,7 +44,7 @@ with st.expander("＋ Définir ou modifier un budget", expanded=not budgets):
                 st.error(str(exc))
             else:
                 repo.upsert_budget(user.id, clean_category, month_key, cents)
-                st.toast(f"Budget « {clean_category} » enregistré.", icon="✅")
+                st.toast(f"Budget « {clean_category} » enregistré.", icon=":material/check_circle:")
                 st.rerun()
 
 if not statuses:
@@ -107,7 +107,7 @@ else:
         confirm = st.checkbox("Je confirme la suppression de ce budget", key="budget_delete_confirm")
         if st.button("Supprimer le budget", disabled=not confirm, key="budget_delete_btn"):
             repo.delete_budget(user.id, choice)
-            st.toast("Budget supprimé.", icon="🗑️")
+            st.toast("Budget supprimé.", icon=":material/delete:")
             st.rerun()
 
 with st.expander("Suggestions à partir de vos 3 derniers mois"):

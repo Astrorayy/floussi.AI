@@ -22,7 +22,7 @@ load_dotenv_file()
 
 
 def get_db_path() -> Path:
-    raw = os.getenv("SMARTBUDGET_DB_PATH", "").strip()
+    raw = os.getenv("FLOUSSI_DB_PATH", "").strip() or os.getenv("SMARTBUDGET_DB_PATH", "").strip()
     path = Path(raw) if raw else PROJECT_ROOT / "data" / "smartbudget.db"
     return path if path.is_absolute() else PROJECT_ROOT / path
 
@@ -50,11 +50,22 @@ def connect(db_path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _migrate_schema(conn: sqlite3.Connection) -> None:
+    """Ajoute les colonnes manquantes aux bases créées avant une évolution."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    if "plan" not in columns:
+        conn.execute(
+            "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free' "
+            "CHECK (plan IN ('free', 'premium'))"
+        )
+
+
 def init_db(db_path: str | Path | None = None) -> None:
-    """Crée les tables si elles n'existent pas. Idempotent."""
+    """Crée les tables si elles n'existent pas, puis applique les migrations. Idempotent."""
     conn = open_connection(db_path)
     try:
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        _migrate_schema(conn)
         conn.commit()
     finally:
         conn.close()

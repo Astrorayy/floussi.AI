@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 import streamlit as st
 
+from components.mascot import mascot_svg
 from components.metric_cards import POSITIVE, metric_card
 from components.session import require_user
 from components.widgets import demo_notice, empty_state, page_header, section_title
@@ -56,7 +57,7 @@ with st.expander("＋ Créer un objectif", expanded=not goals):
                 st.error(str(exc))
             else:
                 repo.add_goal(user.id, clean_name, target_cents, saved_cents, clean_deadline)
-                st.toast(f"Objectif « {clean_name} » créé.", icon="🎯")
+                st.toast(f"Objectif « {clean_name} » créé.", icon=":material/flag:")
                 st.rerun()
 
 if not progress:
@@ -84,7 +85,11 @@ for item in progress:
                 f"jusqu'au {format_date(item.deadline)}."
             )
         elif item.status == fe.GOAL_STATUS_REACHED:
-            st.success("Objectif atteint. Bravo !")
+            st.markdown(
+                f'<div class="fl-mascot-inline">{mascot_svg(52, expression="celebration", decorative=True)}'
+                "<p><strong>Objectif atteint.</strong> Bravo, continuez sur cette lancée.</p></div>",
+                unsafe_allow_html=True,
+            )
         else:
             st.warning(f"L'échéance est passée. Il reste {format_mad(item.remaining_cents)} à épargner.")
 
@@ -101,10 +106,10 @@ for item in progress:
                     st.error(str(exc))
                 else:
                     repo.update_goal_saved(user.id, item.goal_id, cents)
-                    st.toast("Épargne mise à jour.", icon="✅")
+                    st.toast("Épargne mise à jour.", icon=":material/check_circle:")
                     st.rerun()
             confirm = st.checkbox("Je confirme la suppression de cet objectif", key=f"goal_confirm_{item.goal_id}")
             if st.button("Supprimer l'objectif", disabled=not confirm, key=f"goal_delete_{item.goal_id}"):
                 repo.delete_goal(user.id, item.goal_id)
-                st.toast("Objectif supprimé.", icon="🗑️")
+                st.toast("Objectif supprimé.", icon=":material/delete:")
                 st.rerun()

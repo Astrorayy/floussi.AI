@@ -1,4 +1,4 @@
-"""SmartBudget AI : point d'entrée de l'application Streamlit.
+"""Floussi : point d'entrée de l'application Streamlit.
 
 Lancement : streamlit run app.py
 """
@@ -14,8 +14,8 @@ from components.theme import inject_css
 from database.connection import init_db
 
 st.set_page_config(
-    page_title="SmartBudget AI",
-    page_icon="💼",
+    page_title="Floussi — Votre argent. Vos projets.",
+    page_icon="assets/favicon.png",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -26,7 +26,13 @@ def main() -> None:
     inject_css()
     user = current_user()
     if user is None:
-        login_page = st.navigation([st.Page(render_login, title="Connexion", default=True)], position="hidden")
+        login_page = st.navigation(
+            [
+                st.Page(render_login, title="Connexion", default=True),
+                st.Page("pages/legal.py", title="Mentions légales", icon=":material/gavel:"),
+            ],
+            position="hidden",
+        )
         login_page.run()
         st.stop()
 
@@ -39,7 +45,10 @@ def main() -> None:
             st.Page("pages/forecasts.py", title="Prévisions", icon=":material/trending_up:"),
             st.Page("pages/goals.py", title="Objectifs", icon=":material/flag:"),
             st.Page("pages/ai_assistant.py", title="Assistant IA", icon=":material/smart_toy:"),
+            st.Page("pages/card.py", title="Floussi Card", icon=":material/credit_card:"),
+            st.Page("pages/plans.py", title="Offres", icon=":material/workspace_premium:"),
             st.Page("pages/settings.py", title="Paramètres", icon=":material/settings:"),
+            st.Page("pages/legal.py", title="Mentions légales", icon=":material/gavel:"),
         ],
         position="sidebar",
     )

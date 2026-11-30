@@ -24,6 +24,7 @@ def db(tmp_path, monkeypatch):
     """Base SQLite isolée pour chaque test."""
     path = tmp_path / "test.db"
     monkeypatch.setenv("SMARTBUDGET_DB_PATH", str(path))
+    monkeypatch.delenv("FLOUSSI_DB_PATH", raising=False)
     init_db()
     return path
 
