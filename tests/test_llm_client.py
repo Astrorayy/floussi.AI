@@ -18,6 +18,7 @@ def test_gemini_schema_converts_json_schema_types():
             "dans_jours": {"type": "integer"},
             "options": {"type": "array", "items": {"type": "number"}},
             "actif": {"type": "boolean"},
+            "horizon": {"type": "integer", "enum": [30, 60, 90]},
             "libre": {},
         },
         "required": ["montant"],
@@ -29,6 +30,8 @@ def test_gemini_schema_converts_json_schema_types():
     assert converted["properties"]["dans_jours"]["type"] == "INTEGER"
     assert converted["properties"]["options"]["items"]["type"] == "NUMBER"
     assert converted["properties"]["actif"]["type"] == "BOOLEAN"
+    # Gemini n'accepte que des valeurs d'énumération textuelles.
+    assert converted["properties"]["horizon"]["enum"] == ["30", "60", "90"]
     assert converted["properties"]["libre"] == {}
     assert converted["required"] == ["montant"]
     assert "additionalProperties" not in converted
@@ -165,6 +168,37 @@ def test_gemini_create_message_maps_function_calls(monkeypatch):
     assert call_block["name"] == "simulate_transaction"
     assert call_block["input"] == {"montant": "800"}
     assert call_block["id"].startswith("call_")
+
+
+def test_gemini_preserves_thought_signature_for_function_calls(monkeypatch):
+    client = GeminiClient("cle-test", "gemini-test")
+    monkeypatch.setattr(
+        client,
+        "_post",
+        lambda payload: {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "functionCall": {"name": "get_budget_status", "args": {}},
+                                "thoughtSignature": "sig-123",
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+    )
+    reply = client.create_message(system="s", messages=[], tools=[], max_tokens=100)
+    call_block = reply["content"][0]
+    assert call_block["thought_signature"] == "sig-123"
+
+    # La signature doit être renvoyée à Gemini dans la conversation suivante.
+    contents = llm_client._gemini_contents(
+        [{"role": "assistant", "content": reply["content"]}]
+    )
+    assert contents[0]["parts"][0]["thoughtSignature"] == "sig-123"
 
 
 @pytest.mark.parametrize(

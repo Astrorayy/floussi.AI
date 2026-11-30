@@ -34,6 +34,11 @@ def _message_for_status(code: int, key_name: str = "ANTHROPIC_API_KEY") -> str:
         return f"Clé API invalide ou non autorisée. Vérifiez {key_name} dans le fichier .env."
     if code == 429:
         return "Limite d'utilisation atteinte. Réessayez dans quelques minutes."
+    if code == 404:
+        return (
+            "Le modèle IA configuré n'est pas disponible pour votre clé. "
+            "Vérifiez GEMINI_MODEL dans le fichier .env."
+        )
     if code == 400:
         return "Le service IA a refusé la requête. Reformulez votre question."
     if code >= 500:
@@ -120,6 +125,11 @@ def _gemini_schema(schema: Any) -> Any:
             }
         elif key == "items":
             converted["items"] = _gemini_schema(value)
+        elif key == "enum" and isinstance(value, list):
+            # Gemini n'accepte que des valeurs d'énumération de type texte.
+            converted["enum"] = [
+                item if isinstance(item, str) else str(item) for item in value
+            ]
         elif key == "additionalProperties":
             continue
         else:
@@ -153,12 +163,18 @@ def _gemini_contents(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 if kind == "text" and block.get("text"):
                     parts.append({"text": block["text"]})
                 elif kind == "tool_use":
-                    parts.append({
+                    call_part: dict[str, Any] = {
                         "functionCall": {
                             "name": block.get("name", ""),
                             "args": block.get("input") or {},
                         }
-                    })
+                    }
+                    # Gemini 3 exige de renvoyer la signature de raisonnement
+                    # associée à chaque appel d'outil.
+                    signature = block.get("thought_signature")
+                    if signature:
+                        call_part["thoughtSignature"] = signature
+                    parts.append(call_part)
                 elif kind == "tool_result":
                     raw = block.get("content", "")
                     try:
@@ -229,18 +245,25 @@ class GeminiClient:
             raise LLMError("Le service IA n'a renvoyé aucune réponse. Réessayez.")
         parts = (candidates[0].get("content") or {}).get("parts") or []
         texts = [part["text"] for part in parts if isinstance(part, dict) and part.get("text")]
-        calls = [part["functionCall"] for part in parts if isinstance(part, dict) and part.get("functionCall")]
+        calls = [
+            (part["functionCall"], part.get("thoughtSignature"))
+            for part in parts
+            if isinstance(part, dict) and part.get("functionCall")
+        ]
         if calls:
             content: list[dict[str, Any]] = []
             if texts:
                 content.append({"type": "text", "text": "\n".join(texts)})
-            for call in calls:
-                content.append({
+            for call, signature in calls:
+                block: dict[str, Any] = {
                     "type": "tool_use",
                     "id": f"call_{uuid.uuid4().hex[:12]}",
                     "name": call.get("name", ""),
                     "input": call.get("args") or {},
-                })
+                }
+                if signature:
+                    block["thought_signature"] = signature
+                content.append(block)
             return {"stop_reason": "tool_use", "content": content}
         return {
             "stop_reason": "end_turn",

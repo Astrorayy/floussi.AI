@@ -21,6 +21,11 @@ from dataclasses import dataclass, field
 
 from database.connection import load_dotenv_file
 
+# Le fichier .env est lu une seule fois au démarrage. Toute modification de .env
+# nécessite donc de relancer l'application, ce qui évite qu'une valeur lue vide
+# au démarrage (clé absente) reste figée dans les variables d'environnement.
+load_dotenv_file()
+
 PROVIDER_ANTHROPIC = "anthropic"
 PROVIDER_GEMINI = "gemini"
 PROVIDERS = (PROVIDER_GEMINI, PROVIDER_ANTHROPIC)
@@ -30,7 +35,7 @@ PROVIDER_LABELS = {
 }
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_MODEL = DEFAULT_ANTHROPIC_MODEL  # compatibilité avec l'ancien code
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_SEARCH_TIMEOUT = 8.0
@@ -91,8 +96,11 @@ def _float_env(name: str, default: float) -> float:
 
 
 def load_ai_settings(runtime_gemini_key: str | None = None) -> AISettings:
-    """Lit la configuration. `runtime_gemini_key` reste en mémoire uniquement."""
-    load_dotenv_file()
+    """Lit la configuration. `runtime_gemini_key` reste en mémoire uniquement.
+
+    Les variables d'environnement ont été chargées depuis `.env` à l'import du
+    module : modifier `.env` à chaud nécessite un redémarrage de l'application.
+    """
     anthropic_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
     gemini_key = (runtime_gemini_key or "").strip() or os.getenv("GEMINI_API_KEY", "").strip()
 

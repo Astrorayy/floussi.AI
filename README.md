@@ -76,7 +76,7 @@ passe en **mode démonstration** (réponses calculées localement, clairement si
 |---|---|---|
 | `AI_PROVIDER` | `auto`, `gemini` ou `anthropic` | `auto` |
 | `GEMINI_API_KEY` | Clé API Gemini (recommandée) | vide |
-| `GEMINI_MODEL` | Modèle Gemini | `gemini-2.5-flash` |
+| `GEMINI_MODEL` | Modèle Gemini | `gemini-3.5-flash-lite` |
 | `ANTHROPIC_API_KEY` | Clé API Anthropic (facultative) | vide |
 | `ANTHROPIC_MODEL` | Modèle Anthropic | `claude-sonnet-4-5` |
 | `AI_TIMEOUT_SECONDS` | Délai maximal d'attente de l'API | `30` |
