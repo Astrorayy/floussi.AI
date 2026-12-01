@@ -13,6 +13,7 @@ from html import escape
 
 import streamlit as st
 
+from components.runtime_secrets import apply_streamlit_secrets
 from database import repositories as repo
 from services import plans
 from services.ai_agent import AgentError, answer_question
@@ -46,6 +47,7 @@ RUNTIME_GEMINI_KEY = "runtime_gemini_api_key"
 
 def current_ai_settings() -> AISettings:
     """Configuration IA active, avec la clé Gemini de session si elle existe."""
+    apply_streamlit_secrets()
     return load_ai_settings(runtime_gemini_key=st.session_state.get(RUNTIME_GEMINI_KEY))
 
 

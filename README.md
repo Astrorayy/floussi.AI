@@ -95,6 +95,26 @@ L'application s'ouvre sur `http://localhost:8501`. La base SQLite et ses tables 
 Pour essayer l'application sans rien saisir, ouvrez l'onglet **Démonstration** et choisissez un profil.
 Les données de démonstration sont **fictives** et signalées dans l'interface.
 
+## Déploiement sur Streamlit Community Cloud
+
+1. Le code doit être poussé sur GitHub (branche `main`, point d'entrée `app.py`, `requirements.txt` présent).
+2. Ouvrez [share.streamlit.io](https://share.streamlit.io), cliquez sur **New app**, choisissez le dépôt,
+   la branche `main` et le fichier principal `app.py`.
+3. Dans **Advanced settings → Secrets**, collez vos secrets au format TOML :
+
+   ```toml
+   GEMINI_API_KEY = "votre_cle_gemini"
+   GEMINI_MODEL = "gemini-3.5-flash-lite"
+   AI_PROVIDER = "auto"
+   ```
+
+4. Cliquez sur **Deploy**. Les secrets sont lus via `st.secrets` puis exposés à la configuration de
+   l'application (`components/runtime_secrets.py`). Ils ne sont **jamais** écrits dans le dépôt.
+
+> **Données** : le système de fichiers de Streamlit Cloud est éphémère. La base SQLite (`data/smartbudget.db`)
+> est recréée à chaque redémarrage ou redéploiement : les comptes créés en ligne ne persistent pas.
+> Utilisez les comptes de démonstration pour une présentation publique.
+
 ## Tests
 
 ```bash

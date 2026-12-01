@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import streamlit as st
 
+from components.runtime_secrets import apply_streamlit_secrets
 from database import repositories as repo
 from services.models import User
 
 USER_KEY = "user_id"
+
+# Sur Streamlit Cloud, les secrets du tableau de bord ne sont pas des variables
+# d'environnement : on les expose avant toute lecture de configuration.
+apply_streamlit_secrets()
 
 
 def current_user() -> User | None:
