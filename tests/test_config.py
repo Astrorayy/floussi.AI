@@ -9,6 +9,7 @@ def _clear_keys(monkeypatch):
         "GEMINI_API_KEY",
         "ANTHROPIC_MODEL",
         "GEMINI_MODEL",
+        "GEMINI_FALLBACK_MODEL",
         "AI_PROVIDER",
         "AI_TIMEOUT_SECONDS",
         "WEB_SEARCH_TIMEOUT_SECONDS",
@@ -87,6 +88,16 @@ def test_models_and_timeouts_can_be_overridden(monkeypatch):
     assert settings.anthropic_model == "claude-test"
     assert settings.timeout == 12.5
     assert settings.search_timeout == 3.0
+
+
+def test_gemini_fallback_model_defaults_and_can_be_overridden(monkeypatch):
+    _clear_keys(monkeypatch)
+    assert (
+        config.load_ai_settings().gemini_fallback_model
+        == config.DEFAULT_GEMINI_FALLBACK_MODEL
+    )
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-secours")
+    assert config.load_ai_settings().gemini_fallback_model == "gemini-secours"
 
 
 def test_invalid_or_non_positive_timeouts_use_defaults(monkeypatch):

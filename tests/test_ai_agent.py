@@ -245,6 +245,67 @@ def test_live_mode_appends_product_images_after_tool_result(db, monkeypatch):
     assert "[Casque](https://shop.example/casque)" in reply.text
 
 
+def test_live_mode_falls_back_to_a_secondary_model_on_api_failure(db, monkeypatch):
+    user = _user(db, "student")
+    models = []
+
+    class Factory:
+        def __init__(self, api_key, model, timeout):
+            self._model = model
+            models.append(model)
+
+        def create_message(self, **kwargs):
+            if self._model == "modele-principal":
+                raise LLMError("Limite d'utilisation atteinte. Réessayez dans quelques minutes.")
+            return {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Réponse de secours."}]}
+
+    monkeypatch.setattr(ai_agent, "GeminiClient", Factory)
+    reply = ai_agent.answer_question(
+        user,
+        "Bonjour",
+        api_key="cle-test",
+        model="modele-principal",
+        fallback_model="modele-secours",
+        provider="gemini",
+        today=TODAY,
+    )
+
+    assert models == ["modele-principal", "modele-secours"]
+    assert reply.text == "Réponse de secours."
+
+
+def test_live_mode_does_not_fall_back_without_a_secondary_model(db, monkeypatch):
+    user = _user(db, "student")
+
+    class Factory:
+        def __init__(self, api_key, model, timeout):
+            pass
+
+        def create_message(self, **kwargs):
+            raise LLMError("Le service IA n'a pas répondu à temps. Réessayez.")
+
+    monkeypatch.setattr(ai_agent, "GeminiClient", Factory)
+    with pytest.raises(ai_agent.AgentError):
+        ai_agent.answer_question(
+            user, "Bonjour", api_key="cle-test", model="modele-principal", today=TODAY
+        )
+
+
+def test_live_mode_uses_tool_results_when_model_returns_empty_text(db):
+    user = _user(db, "student")
+    client = ScriptedClient([
+        {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "t1", "name": "get_financial_summary", "input": {}},
+        ]},
+        {"stop_reason": "end_turn", "content": [{"type": "text", "text": ""}]},
+    ])
+
+    reply = ai_agent.answer_question(user, "Résume mon mois", client=client, today=TODAY)
+
+    assert reply.tools_used == ("get_financial_summary",)
+    assert "MAD" in reply.text
+
+
 def test_append_sources_ignores_invalid_duplicates_and_limits():
     text = ai_agent._append_sources(
         "Réponse",

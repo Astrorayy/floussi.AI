@@ -83,6 +83,7 @@ def ask(user: User, question: str, settings: AISettings, today: date) -> str | N
                 timeout=settings.timeout,
                 search_timeout=settings.search_timeout,
                 provider=settings.active_provider,
+                fallback_model=settings.gemini_fallback_model,
                 today=today,
             )
             content = reply.text

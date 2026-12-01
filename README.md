@@ -79,9 +79,10 @@ passe en **mode démonstration** (réponses calculées localement, clairement si
 | `AI_PROVIDER` | `auto`, `gemini` ou `anthropic` | `auto` |
 | `GEMINI_API_KEY` | Clé API Gemini (recommandée) | vide |
 | `GEMINI_MODEL` | Modèle Gemini | `gemini-4-hydrogen` |
+| `GEMINI_FALLBACK_MODEL` | Modèle de secours si le principal est saturé | `gemini-3.5-flash` |
 | `ANTHROPIC_API_KEY` | Clé API Anthropic (facultative) | vide |
 | `ANTHROPIC_MODEL` | Modèle Anthropic | `claude-sonnet-4-5` |
-| `AI_TIMEOUT_SECONDS` | Délai maximal d'attente de l'API | `30` |
+| `AI_TIMEOUT_SECONDS` | Délai maximal d'attente de l'API | `90` |
 | `WEB_SEARCH_TIMEOUT_SECONDS` | Délai maximal de la recherche web de prix | `8` |
 | `FLOUSSI_DB_PATH` | Emplacement de la base SQLite (prioritaire) | `data/smartbudget.db` |
 | `SMARTBUDGET_DB_PATH` | Ancien nom, encore accepté | `data/smartbudget.db` |
@@ -107,6 +108,7 @@ Les données de démonstration sont **fictives** et signalées dans l'interface.
    ```toml
    GEMINI_API_KEY = "votre_cle_gemini"
    GEMINI_MODEL = "gemini-4-hydrogen"
+   GEMINI_FALLBACK_MODEL = "gemini-3.5-flash"
    AI_PROVIDER = "auto"
    ```
 

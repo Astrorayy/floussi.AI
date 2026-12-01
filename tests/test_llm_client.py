@@ -132,6 +132,7 @@ def test_gemini_create_message_builds_payload_and_reads_text(monkeypatch):
     assert captured["systemInstruction"] == {"parts": [{"text": "Tu es Floussi."}]}
     assert captured["contents"] == [{"role": "user", "parts": [{"text": "Bonjour"}]}]
     assert captured["generationConfig"]["maxOutputTokens"] == 256
+    assert captured["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
     declaration = captured["tools"][0]["functionDeclarations"][0]
     assert declaration["name"] == "get_financial_summary"
     assert declaration["parameters"]["type"] == "OBJECT"
@@ -213,6 +214,55 @@ def test_gemini_create_message_reports_blocked_or_empty_answers(monkeypatch, res
     monkeypatch.setattr(client, "_post", lambda payload: response)
     with pytest.raises(LLMError):
         client.create_message(system="s", messages=[], tools=[], max_tokens=100)
+
+
+def test_gemini_retries_without_thinking_config_when_model_rejects_it(monkeypatch):
+    client = GeminiClient("cle-test", "gemini-ancien")
+    payloads = []
+
+    def fake_post(payload):
+        payloads.append(json.loads(json.dumps(payload)))
+        if len(payloads) == 1:
+            raise LLMError("Le service IA a refusé la requête. Reformulez votre question.")
+        return {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]}
+
+    monkeypatch.setattr(client, "_post", fake_post)
+    reply = client.create_message(system="s", messages=[], tools=[], max_tokens=100)
+
+    assert reply["content"][0]["text"] == "OK"
+    assert "thinkingConfig" in payloads[0]["generationConfig"]
+    assert "thinkingConfig" not in payloads[1]["generationConfig"]
+
+
+def test_read_json_retries_once_on_temporary_server_error(monkeypatch):
+    calls = []
+
+    def fake_urlopen(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise error.HTTPError("https://example.test", 503, "Unavailable", None, None)
+        return FakeResponse({"candidates": []})
+
+    monkeypatch.setattr(llm_client.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm_client.time, "sleep", lambda seconds: None)
+
+    assert llm_client._read_json(_request("https://example.test"), 5.0) == {"candidates": []}
+    assert len(calls) == 2
+
+
+class FakeResponse:
+    def __init__(self, payload=None):
+        self._payload = payload
+        self._body = json.dumps(payload).encode("utf-8") if payload is not None else b"pas du json"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self._body
 
 
 def test_gemini_transcription_sends_inline_audio(monkeypatch):

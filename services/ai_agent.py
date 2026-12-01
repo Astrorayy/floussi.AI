@@ -36,9 +36,12 @@ from services.money import MoneyError, format_mad, parse_amount, require_positiv
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_ROUNDS = 5
+# Quand un modèle de secours existe, on n'attend pas le délai maximal sur le
+# modèle principal : au-delà, on bascule pour répondre dans un délai raisonnable.
+FALLBACK_TRIGGER_TIMEOUT = 25.0
 HISTORY_LIMIT = 10
 MAX_QUESTION_LENGTH = 500
-MAX_TOKENS = 1024
+MAX_TOKENS = 2048
 FORECAST_HORIZONS = (30, 60, 90)
 DEMO_NOTICE = (
     "_Mode démonstration : aucune clé API n'est configurée. Cette réponse est calculée localement "
@@ -719,6 +722,7 @@ def _live_reply(
     used: list[str] = []
     images: list[dict[str, Any]] = []
     sources: list[dict[str, Any]] = []
+    last_results: list[dict[str, Any]] = []
     for _ in range(MAX_TOOL_ROUNDS):
         response = client.create_message(
             system=_system_prompt(snap), messages=messages, tools=tool_defs, max_tokens=MAX_TOKENS
@@ -728,6 +732,16 @@ def _live_reply(
             text = "\n".join(
                 block.get("text", "") for block in content if block.get("type") == "text"
             ).strip()
+            if not text and last_results:
+                # Le modèle a utilisé des outils mais n'a pas rédigé de texte
+                # (budget épuisé, réponse vide) : on présente les résultats
+                # calculés plutôt que d'afficher une erreur.
+                fallback = [
+                    f"- {line}"
+                    for result in last_results
+                    for line in result.get("resume", [])
+                ]
+                text = "\n".join(fallback)
             if not text:
                 raise AgentError("L'assistant n'a pas pu formuler de réponse. Reformulez votre question.")
             text = _append_images(text, images)
@@ -735,6 +749,7 @@ def _live_reply(
             return AgentReply(text, "live", tuple(used))
         messages.append({"role": "assistant", "content": content})
         results = []
+        last_results = []
         for block in content:
             if block.get("type") != "tool_use":
                 continue
@@ -745,6 +760,8 @@ def _live_reply(
                 images.extend(result["images"])
             if isinstance(result.get("sources"), list):
                 sources.extend(result["sources"])
+            if isinstance(result.get("resume"), list):
+                last_results.append(result)
             results.append({
                 "type": "tool_result",
                 "tool_use_id": block.get("id"),
@@ -762,9 +779,10 @@ def answer_question(
     *,
     api_key: str | None = None,
     model: str | None = None,
-    timeout: float = 30.0,
+    timeout: float = 90.0,
     search_timeout: float = DEFAULT_SEARCH_TIMEOUT,
     provider: str = PROVIDER_GEMINI,
+    fallback_model: str | None = None,
     client: Any = None,
     today: date | None = None,
 ) -> AgentReply:
@@ -780,10 +798,26 @@ def answer_question(
         return _demo_reply(question, snap, tools)
     if client is None:
         if provider == PROVIDER_GEMINI:
-            client = GeminiClient(api_key or "", model or DEFAULT_GEMINI_MODEL, timeout)
+            primary_timeout = timeout
+            if fallback_model and fallback_model != (model or DEFAULT_GEMINI_MODEL):
+                primary_timeout = min(timeout, FALLBACK_TRIGGER_TIMEOUT)
+            client = GeminiClient(api_key or "", model or DEFAULT_GEMINI_MODEL, primary_timeout)
         else:
             client = AnthropicClient(api_key or "", model or DEFAULT_MODEL, timeout)
     try:
         return _live_reply(question, history, snap, tools, client)
     except LLMError as exc:
+        # Modèle principal saturé, trop lent ou momentanément indisponible :
+        # on réessaie une fois avec un modèle plus léger plutôt que d'échouer.
+        if (
+            provider == PROVIDER_GEMINI
+            and api_key
+            and fallback_model
+            and fallback_model != (model or DEFAULT_GEMINI_MODEL)
+        ):
+            try:
+                backup = GeminiClient(api_key or "", fallback_model, timeout)
+                return _live_reply(question, history, snap, tools, backup)
+            except LLMError:
+                pass
         raise AgentError(str(exc)) from None

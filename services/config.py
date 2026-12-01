@@ -36,8 +36,10 @@ PROVIDER_LABELS = {
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
 DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+# Modèle de secours si le modèle principal est indisponible, saturé ou trop lent.
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.5-flash"
 DEFAULT_MODEL = DEFAULT_ANTHROPIC_MODEL  # compatibilité avec l'ancien code
-DEFAULT_TIMEOUT = 30.0
+DEFAULT_TIMEOUT = 90.0
 DEFAULT_SEARCH_TIMEOUT = 8.0
 
 
@@ -47,6 +49,7 @@ class AISettings:
     gemini_api_key: str = field(default="", repr=False)
     anthropic_model: str = DEFAULT_ANTHROPIC_MODEL
     gemini_model: str = DEFAULT_GEMINI_MODEL
+    gemini_fallback_model: str = DEFAULT_GEMINI_FALLBACK_MODEL
     provider: str = PROVIDER_GEMINI
     timeout: float = DEFAULT_TIMEOUT
     search_timeout: float = DEFAULT_SEARCH_TIMEOUT
@@ -118,12 +121,16 @@ def load_ai_settings(runtime_gemini_key: str | None = None) -> AISettings:
 
     anthropic_model = os.getenv("ANTHROPIC_MODEL", "").strip() or DEFAULT_ANTHROPIC_MODEL
     gemini_model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    gemini_fallback_model = (
+        os.getenv("GEMINI_FALLBACK_MODEL", "").strip() or DEFAULT_GEMINI_FALLBACK_MODEL
+    )
 
     return AISettings(
         anthropic_api_key=anthropic_key,
         gemini_api_key=gemini_key,
         anthropic_model=anthropic_model,
         gemini_model=gemini_model,
+        gemini_fallback_model=gemini_fallback_model,
         provider=provider,
         timeout=_float_env("AI_TIMEOUT_SECONDS", DEFAULT_TIMEOUT),
         search_timeout=_float_env("WEB_SEARCH_TIMEOUT_SECONDS", DEFAULT_SEARCH_TIMEOUT),

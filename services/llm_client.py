@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import socket
+import time
 import uuid
 from typing import Any
 from urllib import error, request
@@ -22,6 +23,10 @@ from urllib import error, request
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_API_VERSION = "2023-06-01"
 GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+# Les modèles Gemini récents « réfléchissent » avant de répondre, ce qui peut
+# dépasser le délai maximal. Pour un assistant de chat, on limite ce budget :
+# les réponses sont beaucoup plus rapides sans perte utile de qualité.
+GEMINI_THINKING_BUDGET = 0
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 
 
@@ -47,20 +52,26 @@ def _message_for_status(code: int, key_name: str = "ANTHROPIC_API_KEY") -> str:
 
 
 def _read_json(http_request: request.Request, timeout: float) -> dict[str, Any]:
-    try:
-        with request.urlopen(http_request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except error.HTTPError as exc:
-        key_name = "GEMINI_API_KEY" if "generativelanguage" in http_request.full_url else "ANTHROPIC_API_KEY"
-        raise LLMError(_message_for_status(exc.code, key_name)) from None
-    except (TimeoutError, socket.timeout):
-        raise LLMError("Le service IA n'a pas répondu à temps. Réessayez.") from None
-    except error.URLError as exc:
-        if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+    key_name = "GEMINI_API_KEY" if "generativelanguage" in http_request.full_url else "ANTHROPIC_API_KEY"
+    for attempt in range(2):
+        try:
+            with request.urlopen(http_request, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except error.HTTPError as exc:
+            # Surcharge passagère du service : un second essai suffit souvent.
+            if exc.code >= 500 and attempt == 0:
+                time.sleep(1.0)
+                continue
+            raise LLMError(_message_for_status(exc.code, key_name)) from None
+        except (TimeoutError, socket.timeout):
             raise LLMError("Le service IA n'a pas répondu à temps. Réessayez.") from None
-        raise LLMError("Connexion au service IA impossible. Vérifiez votre réseau.") from None
-    except json.JSONDecodeError:
-        raise LLMError("Réponse inattendue du service IA.") from None
+        except error.URLError as exc:
+            if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+                raise LLMError("Le service IA n'a pas répondu à temps. Réessayez.") from None
+            raise LLMError("Connexion au service IA impossible. Vérifiez votre réseau.") from None
+        except json.JSONDecodeError:
+            raise LLMError("Réponse inattendue du service IA.") from None
+    raise LLMError("Le service IA est temporairement indisponible. Réessayez plus tard.")
 
 
 class AnthropicClient:
@@ -223,7 +234,11 @@ class GeminiClient:
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": _gemini_contents(messages),
-            "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.4},
+            "generationConfig": {
+                "maxOutputTokens": max_tokens,
+                "temperature": 0.4,
+                "thinkingConfig": {"thinkingBudget": GEMINI_THINKING_BUDGET},
+            },
         }
         if tools:
             payload["tools"] = [{
@@ -236,7 +251,15 @@ class GeminiClient:
                     for tool in tools
                 ]
             }]
-        data = self._post(payload)
+        try:
+            data = self._post(payload)
+        except LLMError as exc:
+            # Certains anciens modèles refusent `thinkingConfig` : on réessaie
+            # sans ce réglage plutôt que d'échouer.
+            if "refusé la requête" not in str(exc):
+                raise
+            payload["generationConfig"].pop("thinkingConfig", None)
+            data = self._post(payload)
         feedback = data.get("promptFeedback") or {}
         if feedback.get("blockReason"):
             raise LLMError("Le service IA a bloqué la requête. Reformulez votre question.")
