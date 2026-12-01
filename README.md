@@ -78,7 +78,7 @@ passe en **mode démonstration** (réponses calculées localement, clairement si
 |---|---|---|
 | `AI_PROVIDER` | `auto`, `gemini` ou `anthropic` | `auto` |
 | `GEMINI_API_KEY` | Clé API Gemini (recommandée) | vide |
-| `GEMINI_MODEL` | Modèle Gemini | `gemini-3.5-flash-lite` |
+| `GEMINI_MODEL` | Modèle Gemini | `gemini-4-hydrogen` |
 | `ANTHROPIC_API_KEY` | Clé API Anthropic (facultative) | vide |
 | `ANTHROPIC_MODEL` | Modèle Anthropic | `claude-sonnet-4-5` |
 | `AI_TIMEOUT_SECONDS` | Délai maximal d'attente de l'API | `30` |
@@ -106,7 +106,7 @@ Les données de démonstration sont **fictives** et signalées dans l'interface.
 
    ```toml
    GEMINI_API_KEY = "votre_cle_gemini"
-   GEMINI_MODEL = "gemini-3.5-flash-lite"
+   GEMINI_MODEL = "gemini-4-hydrogen"
    AI_PROVIDER = "auto"
    ```
 

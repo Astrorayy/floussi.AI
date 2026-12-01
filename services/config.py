@@ -35,7 +35,7 @@ PROVIDER_LABELS = {
 }
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
 DEFAULT_MODEL = DEFAULT_ANTHROPIC_MODEL  # compatibilité avec l'ancien code
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_SEARCH_TIMEOUT = 8.0
