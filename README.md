@@ -17,7 +17,8 @@ recommandations, avec un assistant IA. **Tous les montants sont en dirhams (MAD)
 - **Objectifs** : montant cible, épargne déjà réalisée, échéance, épargne mensuelle nécessaire.
 - **Assistant IA** : questions en français à l'écrit ou à la voix (microphone + transcription Gemini), réponses
   fondées sur des calculs Python. Il est disponible dans une **bulle flottante avec la mascotte sur toutes les
-  pages**, en plus de sa page dédiée. Il peut rechercher des prix indicatifs sur le web avant un achat.
+  pages**, en plus de sa page dédiée. Il peut rechercher des prix indicatifs sur le web avant un achat
+  et afficher des photos d'illustration (Creative Commons) avec leur source.
   Mode démonstration sans clé API.
 - **Floussi Card (carte interne / e-wallet)** : ce n'est **pas une carte bancaire**. Chaque utilisateur reçoit
   un matricule unique avec son prénom et son nom. La carte est valable **5 ans**, la première émission est
@@ -142,7 +143,7 @@ services/
   ai_agent.py           Assistant : outils Python autorisés, recherche web de prix, mode démonstration
   llm_client.py         Clients HTTP Gemini et Anthropic, transcription audio, erreurs traduites
   voice.py              Transcription vocale via Gemini
-  web_search.py         Recherche web de prix (DuckDuckGo HTML, lecture seule)
+  web_search.py         Recherche web de prix (DuckDuckGo HTML) et photos (Openverse), lecture seule
   auth.py               Comptes, hachage PBKDF2, comptes de démonstration
   categories.py         Catégories par profil
   plans.py              Offres Free/Premium et droits d'accès
@@ -175,6 +176,7 @@ docs/mentions_legales.md        Mentions légales provisoires (à valider par un
 - La clé API n'est jamais affichée ni journalisée.
 - L'assistant ne peut ni virer, ni payer, ni modifier de données. Ses outils sont en lecture seule.
   La recherche web de prix est en lecture seule et ses résultats sont traités comme des données non fiables.
+  Les photos d'illustration proviennent d'Openverse (Creative Commons) et sont affichées avec leur attribution.
 - Le quota IA Free est stocké dans une table séparée de l'historique : effacer la conversation ne le réinitialise pas.
 - La Floussi Card est une **carte interne** (e-wallet), pas une carte bancaire : aucun numéro complet, CVV,
   PIN ou IBAN n'est demandé ni stocké. Les recharges PayPal, les achats et les frais de 5 MAD/mois sont

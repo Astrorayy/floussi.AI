@@ -11,6 +11,7 @@ qu'ils contiendraient. Les prix affichés par les sites peuvent être obsolètes
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -18,8 +19,11 @@ from typing import Iterable
 from urllib import error, parse, request
 
 SEARCH_URL = "https://html.duckduckgo.com/html/"
+# Openverse : banque d'images libres (Creative Commons), sans clé API.
+IMAGES_URL = "https://api.openverse.org/v1/images/"
 MAX_QUERY_LENGTH = 160
 MAX_RESULTS = 5
+MAX_IMAGES = 3
 DEFAULT_TIMEOUT = 8.0
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -36,6 +40,15 @@ class SearchResult:
     title: str
     url: str
     snippet: str = ""
+
+
+@dataclass(frozen=True)
+class ImageResult:
+    title: str
+    thumbnail_url: str
+    source_url: str = ""
+    creator: str = ""
+    license: str = ""
 
 
 class _DuckDuckGoParser(HTMLParser):
@@ -122,6 +135,31 @@ def _fetch_html(query: str, timeout: float) -> str:
         ) from None
 
 
+def _fetch_json(url: str, timeout: float) -> dict:
+    """Télécharge une réponse JSON. Séparé pour faciliter les tests."""
+    http_request = request.Request(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json",
+            "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.5",
+        },
+    )
+    try:
+        with request.urlopen(http_request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8", errors="replace"))
+    except error.HTTPError as exc:
+        raise SearchError(
+            "La recherche d'images est momentanément indisponible. Réessayez plus tard."
+        ) from exc
+    except (TimeoutError, error.URLError):
+        raise SearchError(
+            "Impossible de contacter le service d'images. Vérifiez votre connexion."
+        ) from None
+    except json.JSONDecodeError:
+        raise SearchError("La réponse du service d'images est inattendue.") from None
+
+
 def search_web(
     query: str,
     *,
@@ -162,6 +200,49 @@ def search_product_prices(
     if not product:
         raise SearchError("Indiquez le produit dont vous cherchez le prix.")
     return search_web(f"{product} prix Maroc meilleur prix", max_results=max_results, timeout=timeout)
+
+
+def search_images(
+    query: str,
+    *,
+    max_results: int = MAX_IMAGES,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> list[ImageResult]:
+    """Recherche des photos d'illustration libres de droits via Openverse.
+
+    Les images ne sont pas les photos exactes des vendeurs : elles servent
+    seulement d'aperçu. La source et la licence sont conservées pour l'attribution.
+    """
+    cleaned = _clean_text(query, MAX_QUERY_LENGTH)
+    if not cleaned or not re.search(r"\w", cleaned):
+        return []
+    limit = max(1, min(max_results, MAX_IMAGES))
+    url = IMAGES_URL + "?" + parse.urlencode(
+        {"q": cleaned, "page_size": limit, "license_type": "all", "mature": "false"}
+    )
+    data = _fetch_json(url, timeout)
+    images: list[ImageResult] = []
+    seen: set[str] = set()
+    for item in data.get("results", []):
+        if not isinstance(item, dict):
+            continue
+        thumbnail = _clean_url(item.get("thumbnail") or item.get("url") or "")
+        source = _clean_url(item.get("foreign_landing_url") or item.get("url") or "")
+        if not thumbnail or thumbnail in seen:
+            continue
+        seen.add(thumbnail)
+        images.append(
+            ImageResult(
+                title=_clean_text(item.get("title") or cleaned, 120),
+                thumbnail_url=thumbnail,
+                source_url=source,
+                creator=_clean_text(item.get("creator") or "", 60),
+                license=_clean_text(item.get("license") or "", 40),
+            )
+        )
+        if len(images) >= limit:
+            break
+    return images
 
 
 def format_results(results: Iterable[SearchResult]) -> list[str]:

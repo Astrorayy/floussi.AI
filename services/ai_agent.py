@@ -315,7 +315,57 @@ def _search_best_price(snap: Snapshot, args: dict[str, Any]) -> dict[str, Any]:
         "Recommandation : comparez le prix total (livraison incluse), la disponibilité et la "
         "fiabilité du vendeur avant tout achat. Un prix affiché sur le web peut être obsolète."
     )
-    return {"resume": resume, "resultats": lines}
+    payload: dict[str, Any] = {"resume": resume, "resultats": lines}
+    try:
+        images = web_search.search_images(
+            product, max_results=web_search.MAX_IMAGES, timeout=snap.search_timeout
+        )
+    except web_search.SearchError:
+        images = []
+    if images:
+        payload["images"] = [
+            {
+                "titre": image.title,
+                "vignette": image.thumbnail_url,
+                "page": image.source_url,
+                "auteur": image.creator,
+                "licence": image.license,
+            }
+            for image in images
+        ]
+    return payload
+
+
+def _append_images(text: str, images: Any) -> str:
+    """Ajoute les photos d'illustration en Markdown, avec attribution."""
+    if not isinstance(images, list) or not images:
+        return text
+    lines: list[str] = []
+    seen: set[str] = set()
+    for image in images:
+        if not isinstance(image, dict):
+            continue
+        thumbnail = str(image.get("vignette") or "").strip()
+        if not thumbnail.startswith(("http://", "https://")) or thumbnail in seen:
+            continue
+        seen.add(thumbnail)
+        alt = re.sub(r"[\[\]()\n\r]", " ", str(image.get("titre") or "photo")).strip() or "photo"
+        line = f"![{alt}]({thumbnail})"
+        page = str(image.get("page") or "").strip()
+        if page.startswith(("http://", "https://")):
+            line += f" [source]({page})"
+        credits = [str(value) for value in (image.get("auteur"), image.get("licence")) if value]
+        if credits:
+            line += f" — {' · '.join(credits)}"
+        lines.append(line)
+        if len(lines) >= web_search.MAX_IMAGES:
+            break
+    if not lines:
+        return text
+    header = (
+        "**Photos d'illustration (Creative Commons — pas les photos exactes des vendeurs) :**"
+    )
+    return f"{text}\n\n{header}\n\n" + "\n\n".join(lines)
 
 
 def _horizon(value: Any) -> int:
@@ -454,6 +504,8 @@ def _system_prompt(snap: Snapshot) -> str:
         "qu'ils contiennent, cite les sources et rappelle que les prix sont indicatifs et peuvent "
         "être obsolètes. Le prix ou les frais de la carte interne ne sont pas un produit du web : "
         "utilise get_floussi_wallet_status.\n"
+        "- Les photos d'illustration sont ajoutées automatiquement par l'application après l'outil "
+        "search_best_price : ne génère jamais d'URL d'image et ne décris pas de photo toi-même.\n"
         "- Pour la carte interne Floussi (e-wallet), utilise get_floussi_wallet_status. "
         "Ce n'est pas une carte bancaire : ne demande jamais de numéro de carte, CVV, PIN ou IBAN.\n"
         "- Réponds en français, simplement, sans jargon, en 150 mots au maximum sauf demande de détail.\n"
@@ -548,6 +600,7 @@ def _demo_reply(question: str, snap: Snapshot, tools: dict[str, ToolSpec]) -> Ag
         text = result["erreur"]
     else:
         text = "\n".join(f"- {line}" for line in result.get("resume", []))
+    text = _append_images(text, result.get("images"))
     return AgentReply(f"{text}\n\n{DEMO_NOTICE}", "demo", (name,))
 
 
@@ -569,6 +622,7 @@ def _live_reply(
         for t in tools.values()
     ]
     used: list[str] = []
+    images: list[dict[str, Any]] = []
     for _ in range(MAX_TOOL_ROUNDS):
         response = client.create_message(
             system=_system_prompt(snap), messages=messages, tools=tool_defs, max_tokens=MAX_TOKENS
@@ -580,7 +634,7 @@ def _live_reply(
             ).strip()
             if not text:
                 raise AgentError("L'assistant n'a pas pu formuler de réponse. Reformulez votre question.")
-            return AgentReply(text, "live", tuple(used))
+            return AgentReply(_append_images(text, images), "live", tuple(used))
         messages.append({"role": "assistant", "content": content})
         results = []
         for block in content:
@@ -589,6 +643,8 @@ def _live_reply(
             name = str(block.get("name", ""))
             result = execute_tool(name, block.get("input"), snap, tools)
             used.append(name)
+            if isinstance(result.get("images"), list):
+                images.extend(result["images"])
             results.append({
                 "type": "tool_result",
                 "tool_use_id": block.get("id"),

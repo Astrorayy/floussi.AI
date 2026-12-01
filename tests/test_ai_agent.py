@@ -158,6 +158,19 @@ def test_demo_mode_searches_the_web_for_a_best_price(db, monkeypatch):
         ]
 
     monkeypatch.setattr(web_search, "search_product_prices", fake_search)
+    monkeypatch.setattr(
+        web_search,
+        "search_images",
+        lambda product, **kwargs: [
+            web_search.ImageResult(
+                "Casque Bluetooth",
+                "https://img.example/casque.jpg",
+                "https://openverse.example/casque",
+                "Auteure",
+                "cc-by",
+            )
+        ],
+    )
     reply = ai_agent.answer_question(
         user,
         "Quel est le meilleur prix pour un casque Bluetooth ?",
@@ -173,6 +186,66 @@ def test_demo_mode_searches_the_web_for_a_best_price(db, monkeypatch):
     assert "https://shop.example/casque" in reply.text
     assert "obsolète" in reply.text
     assert "Mode démonstration" in reply.text
+    assert "Photos d'illustration" in reply.text
+    assert "![Casque Bluetooth](https://img.example/casque.jpg)" in reply.text
+    assert "Auteure · cc-by" in reply.text
+
+
+def test_demo_price_search_survives_image_failures(db, monkeypatch):
+    user = _user(db, "student")
+    monkeypatch.setattr(
+        web_search,
+        "search_product_prices",
+        lambda product, **kwargs: [
+            web_search.SearchResult("Casque", "https://shop.example/casque", "499 MAD")
+        ],
+    )
+
+    def failing_images(product, **kwargs):
+        raise web_search.SearchError("Images indisponibles.")
+
+    monkeypatch.setattr(web_search, "search_images", failing_images)
+    reply = ai_agent.answer_question(
+        user, "Quel est le meilleur prix pour un casque ?", today=TODAY
+    )
+    assert reply.tools_used == ("search_best_price",)
+    assert "499 MAD" in reply.text
+    assert "Photos d'illustration" not in reply.text
+
+
+def test_live_mode_appends_product_images_after_tool_result(db, monkeypatch):
+    user = _user(db, "student")
+    monkeypatch.setattr(
+        web_search,
+        "search_product_prices",
+        lambda product, **kwargs: [
+            web_search.SearchResult("Casque", "https://shop.example/casque", "499 MAD")
+        ],
+    )
+    monkeypatch.setattr(
+        web_search,
+        "search_images",
+        lambda product, **kwargs: [
+            web_search.ImageResult("Casque", "https://img.example/casque.jpg")
+        ],
+    )
+    client = ScriptedClient([
+        {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "t1", "name": "search_best_price", "input": {"produit": "casque"}},
+        ]},
+        {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Voici une offre à 499 MAD."}]},
+    ])
+    reply = ai_agent.answer_question(user, "Meilleur prix pour un casque ?", client=client, today=TODAY)
+    assert reply.text.startswith("Voici une offre à 499 MAD.")
+    assert "![Casque](https://img.example/casque.jpg)" in reply.text
+
+
+def test_append_images_ignores_incomplete_entries():
+    text = ai_agent._append_images(
+        "Réponse",
+        [{"titre": "Sans vignette"}, {"vignette": "javascript:alert(1)"}, "pas un dict"],
+    )
+    assert text == "Réponse"
 
 
 def test_demo_price_search_reports_network_errors_without_crashing(db, monkeypatch):

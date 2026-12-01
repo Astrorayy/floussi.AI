@@ -98,6 +98,62 @@ def test_fetch_html_maps_http_and_network_errors(monkeypatch):
     assert "connexion" in str(info.value)
 
 
+def test_search_images_parses_openverse_results_and_deduplicates(monkeypatch):
+    payload = {
+        "results": [
+            {
+                "title": "Casque Bluetooth",
+                "thumbnail": "https://img.example/casque-thumb.jpg",
+                "url": "https://img.example/casque.jpg",
+                "foreign_landing_url": "https://site.example/casque",
+                "creator": "Auteure",
+                "license": "cc-by",
+            },
+            {
+                "title": "Doublon",
+                "thumbnail": "https://img.example/casque-thumb.jpg",
+            },
+            {
+                "title": "Lien dangereux",
+                "thumbnail": "javascript:alert(1)",
+            },
+        ]
+    }
+    monkeypatch.setattr(web_search, "_fetch_json", lambda url, timeout: payload)
+    images = web_search.search_images("casque bluetooth")
+
+    assert len(images) == 1
+    image = images[0]
+    assert image.title == "Casque Bluetooth"
+    assert image.thumbnail_url == "https://img.example/casque-thumb.jpg"
+    assert image.source_url == "https://site.example/casque"
+    assert image.creator == "Auteure"
+    assert image.license == "cc-by"
+
+
+def test_search_images_limits_results_and_ignores_blank_queries(monkeypatch):
+    payload = {
+        "results": [
+            {"title": f"Image {i}", "thumbnail": f"https://img.example/{i}.jpg"}
+            for i in range(10)
+        ]
+    }
+    monkeypatch.setattr(web_search, "_fetch_json", lambda url, timeout: payload)
+    assert len(web_search.search_images("produit", max_results=2)) == 2
+    assert len(web_search.search_images("produit", max_results=99)) == web_search.MAX_IMAGES
+    assert web_search.search_images("   ") == []
+
+
+def test_fetch_json_maps_images_service_errors(monkeypatch):
+    def http_error(*args, **kwargs):
+        raise error.HTTPError("https://api.openverse.org/", 503, "Unavailable", None, None)
+
+    monkeypatch.setattr(web_search.request, "urlopen", http_error)
+    with pytest.raises(web_search.SearchError) as info:
+        web_search._fetch_json("https://api.openverse.org/v1/images/", 1.0)
+    assert "indisponible" in str(info.value)
+
+
 def test_format_results_cites_sources():
     lines = web_search.format_results(
         [

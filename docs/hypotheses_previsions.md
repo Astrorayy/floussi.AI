@@ -119,3 +119,7 @@ L'assistant peut rechercher des prix sur le web pour un produit. Les résultats 
 **données externes non fiables** : ils sont présentés comme des indices, avec leur source,
 et ne constituent ni une garantie de prix ni une recommandation d'achat. Le prix total
 (livraison, disponibilité, fiabilité du vendeur) doit être vérifié avant tout achat.
+
+Des **photos d'illustration** sont ajoutées à partir d'Openverse (images Creative Commons,
+sans clé API). Ce ne sont pas les photos exactes des vendeurs : elles sont clairement présentées
+comme indicatives, avec l'auteur et la licence, pour respecter l'attribution.
