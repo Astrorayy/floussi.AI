@@ -120,6 +120,12 @@ L'assistant peut rechercher des prix sur le web pour un produit. Les résultats 
 et ne constituent ni une garantie de prix ni une recommandation d'achat. Le prix total
 (livraison, disponibilité, fiabilité du vendeur) doit être vérifié avant tout achat.
 
+L'assistant peut aussi effectuer une **recherche web générale** (actualité, définition, adresse,
+comparaison) via l'outil `search_web`. Les sources consultées sont ajoutées automatiquement à la
+réponse sous forme de liens, afin de ne pas dépendre de ce que le modèle choisit de citer.
+Si la page de résultats principale ne renvoie rien (blocage intermittent), un endpoint de secours
+plus léger est utilisé ; en cas d'échec des deux, l'assistant l'indique clairement.
+
 Des **photos d'illustration** sont ajoutées à partir d'Openverse (images Creative Commons,
 sans clé API). Ce ne sont pas les photos exactes des vendeurs : elles sont clairement présentées
 comme indicatives, avec l'auteur et la licence, pour respecter l'attribution.

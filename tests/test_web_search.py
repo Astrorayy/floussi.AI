@@ -58,6 +58,50 @@ def test_search_web_respects_the_result_limit(monkeypatch):
     assert len(web_search.search_web("produit", max_results=99)) == web_search.MAX_RESULTS
 
 
+LITE_HTML = """
+<table>
+  <tr>
+    <td><a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Ffr.wikipedia.org%2Fwiki%2FRabat"
+           class='result-link'>Rabat — Wikipédia</a></td>
+  </tr>
+  <tr><td class='result-snippet'>Rabat est la capitale du Maroc.</td></tr>
+</table>
+"""
+
+
+def test_search_web_falls_back_to_lite_endpoint_when_main_page_is_empty(monkeypatch):
+    monkeypatch.setattr(web_search, "_fetch_html", lambda query, timeout: "")
+    monkeypatch.setattr(web_search, "_fetch_lite_html", lambda query, timeout: LITE_HTML)
+
+    results = web_search.search_web("capitale du Maroc")
+
+    assert len(results) == 1
+    assert results[0].title == "Rabat — Wikipédia"
+    assert results[0].url == "https://fr.wikipedia.org/wiki/Rabat"
+    assert results[0].snippet == "Rabat est la capitale du Maroc."
+
+
+def test_search_web_falls_back_to_lite_endpoint_when_main_page_fails(monkeypatch):
+    def failing_main(query, timeout):
+        raise web_search.SearchError("La recherche web est momentanément indisponible.")
+
+    monkeypatch.setattr(web_search, "_fetch_html", failing_main)
+    monkeypatch.setattr(web_search, "_fetch_lite_html", lambda query, timeout: LITE_HTML)
+
+    results = web_search.search_web("capitale du Maroc")
+    assert [item.url for item in results] == ["https://fr.wikipedia.org/wiki/Rabat"]
+
+
+def test_search_web_does_not_use_fallback_when_main_page_has_results(monkeypatch):
+    monkeypatch.setattr(web_search, "_fetch_html", lambda query, timeout: RESULTS_HTML)
+
+    def unexpected(query, timeout):
+        raise AssertionError("le secours ne doit pas être appelé")
+
+    monkeypatch.setattr(web_search, "_fetch_lite_html", unexpected)
+    assert len(web_search.search_web("casque bluetooth")) == 2
+
+
 @pytest.mark.parametrize("query", ["", "   ", "?!"])
 def test_search_web_rejects_empty_or_unusable_queries(query):
     with pytest.raises(web_search.SearchError):
@@ -72,6 +116,7 @@ def test_product_search_adds_moroccan_price_context(monkeypatch):
         return ""
 
     monkeypatch.setattr(web_search, "_fetch_html", fake_fetch)
+    monkeypatch.setattr(web_search, "_fetch_lite_html", fake_fetch)
     web_search.search_product_prices("casque bluetooth")
     assert "casque bluetooth" in captured["query"]
     assert "prix Maroc" in captured["query"]

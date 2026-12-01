@@ -19,6 +19,8 @@ from typing import Iterable
 from urllib import error, parse, request
 
 SEARCH_URL = "https://html.duckduckgo.com/html/"
+# Endpoint de secours, plus léger, quand la page principale renvoie zéro résultat.
+LITE_SEARCH_URL = "https://lite.duckduckgo.com/lite/"
 # Openverse : banque d'images libres (Creative Commons), sans clé API.
 IMAGES_URL = "https://api.openverse.org/v1/images/"
 MAX_QUERY_LENGTH = 160
@@ -52,10 +54,14 @@ class ImageResult:
 
 
 class _DuckDuckGoParser(HTMLParser):
-    def __init__(self) -> None:
+    """Analyse la page HTML classique ou l'endpoint « lite » de DuckDuckGo."""
+
+    def __init__(self, title_class: str = "result__a", snippet_class: str = "result__snippet") -> None:
         super().__init__()
         self.titles: list[tuple[str, str]] = []
         self.snippets: list[str] = []
+        self._title_class = title_class
+        self._snippet_class = snippet_class
         self._in_title = False
         self._in_snippet = False
         self._title_parts: list[str] = []
@@ -65,11 +71,11 @@ class _DuckDuckGoParser(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = {key: (value or "") for key, value in attrs}
         classes = set(attributes.get("class", "").split())
-        if tag == "a" and "result__a" in classes:
+        if tag == "a" and self._title_class in classes:
             self._in_title = True
             self._title_parts = []
             self._href = attributes.get("href", "")
-        elif "result__snippet" in classes:
+        elif self._snippet_class in classes:
             self._in_snippet = True
             self._snippet_parts = []
 
@@ -85,7 +91,7 @@ class _DuckDuckGoParser(HTMLParser):
             if title and self._href:
                 self.titles.append((title, self._href))
             self._in_title = False
-        if self._in_snippet and tag in ("a", "div", "span", "p"):
+        if self._in_snippet and tag in ("a", "div", "span", "p", "td"):
             snippet = " ".join("".join(self._snippet_parts).split())
             if snippet:
                 self.snippets.append(snippet)
@@ -112,9 +118,7 @@ def _clean_url(value: str) -> str:
     return url
 
 
-def _fetch_html(query: str, timeout: float) -> str:
-    """Télécharge la page de résultats. Séparé pour faciliter les tests."""
-    url = f"{SEARCH_URL}?{parse.urlencode({'q': query, 'kl': 'fr-fr'})}"
+def _download(url: str, timeout: float) -> str:
     http_request = request.Request(
         url,
         headers={
@@ -133,6 +137,16 @@ def _fetch_html(query: str, timeout: float) -> str:
         raise SearchError(
             "Impossible de contacter le service de recherche. Vérifiez votre connexion."
         ) from None
+
+
+def _fetch_html(query: str, timeout: float) -> str:
+    """Télécharge la page de résultats. Séparé pour faciliter les tests."""
+    return _download(f"{SEARCH_URL}?{parse.urlencode({'q': query, 'kl': 'fr-fr'})}", timeout)
+
+
+def _fetch_lite_html(query: str, timeout: float) -> str:
+    """Télécharge l'endpoint de secours, plus léger."""
+    return _download(f"{LITE_SEARCH_URL}?{parse.urlencode({'q': query})}", timeout)
 
 
 def _fetch_json(url: str, timeout: float) -> dict:
@@ -172,8 +186,24 @@ def search_web(
         raise SearchError("Précisez le produit ou la recherche souhaitée.")
     if not re.search(r"\w", cleaned):
         raise SearchError("La recherche ne contient aucun mot exploitable.")
-    html = _fetch_html(cleaned, timeout)
-    parser = _DuckDuckGoParser()
+    limit = max(1, min(max_results, MAX_RESULTS))
+    try:
+        results = _extract_results(_fetch_html(cleaned, timeout), limit)
+    except SearchError:
+        # La page principale peut être bloquée ou indisponible : on tente le secours.
+        results = _extract_results(_fetch_lite_html(cleaned, timeout), limit, lite=True)
+    if results:
+        return results
+    # Page principale vide (blocage intermittent) : nouvel essai sur l'endpoint léger.
+    return _extract_results(_fetch_lite_html(cleaned, timeout), limit, lite=True)
+
+
+def _extract_results(html: str, limit: int, *, lite: bool = False) -> list[SearchResult]:
+    parser = (
+        _DuckDuckGoParser("result-link", "result-snippet")
+        if lite
+        else _DuckDuckGoParser()
+    )
     parser.feed(html)
     results: list[SearchResult] = []
     seen: set[str] = set()
@@ -184,7 +214,7 @@ def search_web(
         snippet = parser.snippets[index] if index < len(parser.snippets) else ""
         results.append(SearchResult(_clean_text(title, 160), url, _clean_text(snippet, 240)))
         seen.add(url)
-        if len(results) >= max(1, min(max_results, MAX_RESULTS)):
+        if len(results) >= limit:
             break
     return results
 
