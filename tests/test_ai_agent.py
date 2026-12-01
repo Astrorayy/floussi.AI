@@ -100,6 +100,7 @@ def test_system_prompt_forbids_model_calculations_and_actions(db):
     system = client.calls[0]["system"]
     assert "N'effectue jamais de calcul" in system
     assert "ni effectuer de virement ni de paiement" in system
+    assert "search_web" in system
 
 
 @pytest.mark.parametrize("error_message", [
@@ -142,6 +143,7 @@ def test_wallet_and_price_tools_are_available_for_every_profile():
         tools = ai_agent.available_tools(profile)
         assert "get_floussi_wallet_status" in tools
         assert "search_best_price" in tools
+        assert "search_web" in tools
 
 
 def test_demo_mode_searches_the_web_for_a_best_price(db, monkeypatch):
@@ -168,6 +170,7 @@ def test_demo_mode_searches_the_web_for_a_best_price(db, monkeypatch):
                 "https://openverse.example/casque",
                 "Auteure",
                 "cc-by",
+                "openverse",
             )
         ],
     )
@@ -210,7 +213,7 @@ def test_demo_price_search_survives_image_failures(db, monkeypatch):
     )
     assert reply.tools_used == ("search_best_price",)
     assert "499 MAD" in reply.text
-    assert "Photos d'illustration" not in reply.text
+    assert "![" not in reply.text
 
 
 def test_live_mode_appends_product_images_after_tool_result(db, monkeypatch):
@@ -238,6 +241,27 @@ def test_live_mode_appends_product_images_after_tool_result(db, monkeypatch):
     reply = ai_agent.answer_question(user, "Meilleur prix pour un casque ?", client=client, today=TODAY)
     assert reply.text.startswith("Voici une offre à 499 MAD.")
     assert "![Casque](https://img.example/casque.jpg)" in reply.text
+    assert "Photos trouvées sur le web" in reply.text
+    assert "[Casque](https://shop.example/casque)" in reply.text
+
+
+def test_append_sources_ignores_invalid_duplicates_and_limits():
+    text = ai_agent._append_sources(
+        "Réponse",
+        [
+            {"titre": "A", "url": "https://a.example/x"},
+            {"titre": "A bis", "url": "https://a.example/x"},
+            {"titre": "Danger", "url": "javascript:alert(1)"},
+            "pas un dict",
+            *[{"titre": f"S{i}", "url": f"https://s{i}.example"} for i in range(10)],
+        ],
+    )
+    assert "**Sources consultées :**" in text
+    assert "[A](https://a.example/x)" in text
+    assert "javascript:" not in text
+    assert text.count("- [") == 5
+
+    assert ai_agent._append_sources("Réponse", []) == "Réponse"
 
 
 def test_append_images_ignores_incomplete_entries():
@@ -258,6 +282,69 @@ def test_demo_price_search_reports_network_errors_without_crashing(db, monkeypat
     reply = ai_agent.answer_question(user, "Combien coûte une imprimante ?", today=TODAY)
     assert reply.tools_used == ("search_best_price",)
     assert "Impossible de contacter" in reply.text
+
+
+def test_demo_mode_can_search_the_web_for_general_information(db, monkeypatch):
+    user = _user(db, "student")
+    calls = []
+
+    def fake_search(query, **kwargs):
+        calls.append(query)
+        return [
+            web_search.SearchResult(
+                "Capitale du Maroc", "https://example.org/maroc", "Rabat est la capitale."
+            )
+        ]
+
+    monkeypatch.setattr(web_search, "search_web", fake_search)
+    reply = ai_agent.answer_question(
+        user, "Cherche sur internet la capitale du Maroc", today=TODAY, search_timeout=3.0
+    )
+
+    assert reply.mode == "demo"
+    assert reply.tools_used == ("search_web",)
+    assert calls == ["la capitale du Maroc"]
+    assert "Rabat est la capitale." in reply.text
+    assert "https://example.org/maroc" in reply.text
+    assert "source" in reply.text.lower()
+    assert "Mode démonstration" in reply.text
+
+
+def test_demo_web_search_reports_errors_without_crashing(db, monkeypatch):
+    user = _user(db, "student")
+
+    def failing_search(query, **kwargs):
+        raise web_search.SearchError("Impossible de contacter le service de recherche.")
+
+    monkeypatch.setattr(web_search, "search_web", failing_search)
+    reply = ai_agent.answer_question(
+        user, "Cherche sur internet les actualités du jour", today=TODAY
+    )
+    assert reply.tools_used == ("search_web",)
+    assert "Impossible de contacter" in reply.text
+
+
+def test_live_mode_can_search_the_web(db, monkeypatch):
+    user = _user(db, "student")
+    monkeypatch.setattr(
+        web_search,
+        "search_web",
+        lambda query, **kwargs: [
+            web_search.SearchResult("Info", "https://example.org/info", "Une information.")
+        ],
+    )
+    client = ScriptedClient([
+        {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "t1", "name": "search_web", "input": {"requete": "actualité"}},
+        ]},
+        {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Voici l'information."}]},
+    ])
+    reply = ai_agent.answer_question(user, "Cherche sur internet l'actualité", client=client, today=TODAY)
+    assert reply.mode == "live"
+    assert reply.tools_used == ("search_web",)
+    assert reply.text.startswith("Voici l'information.")
+    assert "**Sources consultées :**" in reply.text
+    assert "[Info](https://example.org/info)" in reply.text
 
 
 def test_demo_wallet_status_uses_python_amounts_and_matricule(db):

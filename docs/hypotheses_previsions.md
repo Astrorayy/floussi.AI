@@ -126,6 +126,11 @@ réponse sous forme de liens, afin de ne pas dépendre de ce que le modèle choi
 Si la page de résultats principale ne renvoie rien (blocage intermittent), un endpoint de secours
 plus léger est utilisé ; en cas d'échec des deux, l'assistant l'indique clairement.
 
-Des **photos d'illustration** sont ajoutées à partir d'Openverse (images Creative Commons,
-sans clé API). Ce ne sont pas les photos exactes des vendeurs : elles sont clairement présentées
-comme indicatives, avec l'auteur et la licence, pour respecter l'attribution.
+Des **photos réelles du produit** sont ajoutées à partir d'une recherche d'images sur le web
+(Bing Images, sans clé API). Chaque vignette est cliquable et renvoie vers la page d'origine :
+l'application affiche l'aperçu, pas le produit. Ces photos étant des données externes, elles ne
+garantissent ni le prix, ni la disponibilité, ni la conformité du produit.
+
+Si la recherche d'images web échoue, l'application bascule sur des **photos libres de droits**
+(Openverse, Creative Commons), affichées avec leur auteur et leur licence pour respecter
+l'attribution.

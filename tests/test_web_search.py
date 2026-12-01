@@ -143,6 +143,65 @@ def test_fetch_html_maps_http_and_network_errors(monkeypatch):
     assert "connexion" in str(info.value)
 
 
+BING_IMAGES_HTML = """
+<a class="iusc" href="#"
+   m="{&quot;t&quot;:&quot;Casque Bluetooth JBL&quot;,&quot;turl&quot;:&quot;https://tse.example/thumb.jpg&quot;,&quot;murl&quot;:&quot;https://cdn.example/casque.jpg&quot;,&quot;purl&quot;:&quot;https://shop.example/casque&quot;}">
+</a>
+<a class="iusc" href="#"
+   m="{&quot;t&quot;:&quot;Doublon&quot;,&quot;turl&quot;:&quot;https://tse.example/thumb.jpg&quot;,&quot;purl&quot;:&quot;https://autre.example/x&quot;}">
+</a>
+<a class="iusc" href="#" m="{&quot;t&quot;:&quot;Lien dangereux&quot;,&quot;turl&quot;:&quot;javascript:alert(1)&quot;}"></a>
+<a class="iusc" href="#" m="pas du json"></a>
+"""
+
+
+def test_search_images_prefers_real_web_photos_from_bing(monkeypatch):
+    monkeypatch.setattr(
+        web_search, "_fetch_bing_images", lambda query, timeout: BING_IMAGES_HTML
+    )
+
+    def unexpected_openverse(url, timeout):
+        raise AssertionError("Openverse ne doit pas être appelé quand Bing renvoie des photos")
+
+    monkeypatch.setattr(web_search, "_fetch_json", unexpected_openverse)
+    images = web_search.search_images("casque bluetooth")
+
+    assert len(images) == 1
+    image = images[0]
+    assert image.title == "Casque Bluetooth JBL"
+    assert image.thumbnail_url == "https://tse.example/thumb.jpg"
+    assert image.source_url == "https://shop.example/casque"
+    assert image.provider == "web"
+
+
+def test_search_images_falls_back_to_openverse_when_bing_fails(monkeypatch):
+    def failing_bing(query, timeout):
+        raise web_search.SearchError("Images indisponibles.")
+
+    payload = {
+        "results": [
+            {"title": "Photo libre", "thumbnail": "https://img.example/libre.jpg"}
+        ]
+    }
+    monkeypatch.setattr(web_search, "_fetch_bing_images", failing_bing)
+    monkeypatch.setattr(web_search, "_fetch_json", lambda url, timeout: payload)
+
+    images = web_search.search_images("casque")
+    assert [item.thumbnail_url for item in images] == ["https://img.example/libre.jpg"]
+    assert images[0].provider == "openverse"
+
+
+def test_parse_bing_images_limits_results_and_skips_malformed_entries():
+    html = "".join(
+        f'<a class="iusc" m="{{&quot;t&quot;:&quot;Photo {i}&quot;,'
+        f'&quot;turl&quot;:&quot;https://tse.example/{i}.jpg&quot;}}"></a>'
+        for i in range(10)
+    )
+    images = web_search._parse_bing_images(html, 3)
+    assert len(images) == 3
+    assert [item.title for item in images] == ["Photo 0", "Photo 1", "Photo 2"]
+
+
 def test_search_images_parses_openverse_results_and_deduplicates(monkeypatch):
     payload = {
         "results": [
@@ -164,6 +223,7 @@ def test_search_images_parses_openverse_results_and_deduplicates(monkeypatch):
             },
         ]
     }
+    monkeypatch.setattr(web_search, "_fetch_bing_images", lambda query, timeout: "")
     monkeypatch.setattr(web_search, "_fetch_json", lambda url, timeout: payload)
     images = web_search.search_images("casque bluetooth")
 
@@ -174,6 +234,7 @@ def test_search_images_parses_openverse_results_and_deduplicates(monkeypatch):
     assert image.source_url == "https://site.example/casque"
     assert image.creator == "Auteure"
     assert image.license == "cc-by"
+    assert image.provider == "openverse"
 
 
 def test_search_images_limits_results_and_ignores_blank_queries(monkeypatch):
@@ -183,6 +244,7 @@ def test_search_images_limits_results_and_ignores_blank_queries(monkeypatch):
             for i in range(10)
         ]
     }
+    monkeypatch.setattr(web_search, "_fetch_bing_images", lambda query, timeout: "")
     monkeypatch.setattr(web_search, "_fetch_json", lambda url, timeout: payload)
     assert len(web_search.search_images("produit", max_results=2)) == 2
     assert len(web_search.search_images("produit", max_results=99)) == web_search.MAX_IMAGES

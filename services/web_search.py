@@ -11,6 +11,7 @@ qu'ils contiendraient. Les prix affichés par les sites peuvent être obsolètes
 
 from __future__ import annotations
 
+import html as html_module
 import json
 import re
 from dataclasses import dataclass
@@ -21,7 +22,9 @@ from urllib import error, parse, request
 SEARCH_URL = "https://html.duckduckgo.com/html/"
 # Endpoint de secours, plus léger, quand la page principale renvoie zéro résultat.
 LITE_SEARCH_URL = "https://lite.duckduckgo.com/lite/"
-# Openverse : banque d'images libres (Creative Commons), sans clé API.
+# Bing Images : photos réelles indexées sur le web, sans clé API.
+BING_IMAGES_URL = "https://www.bing.com/images/search"
+# Openverse : banque d'images libres (Creative Commons), sans clé API. Secours.
 IMAGES_URL = "https://api.openverse.org/v1/images/"
 MAX_QUERY_LENGTH = 160
 MAX_RESULTS = 5
@@ -51,6 +54,7 @@ class ImageResult:
     source_url: str = ""
     creator: str = ""
     license: str = ""
+    provider: str = ""
 
 
 class _DuckDuckGoParser(HTMLParser):
@@ -149,6 +153,89 @@ def _fetch_lite_html(query: str, timeout: float) -> str:
     return _download(f"{LITE_SEARCH_URL}?{parse.urlencode({'q': query})}", timeout)
 
 
+def _fetch_bing_images(query: str, timeout: float) -> str:
+    """Télécharge la page de résultats d'images Bing. Séparé pour les tests."""
+    params = {
+        "q": query,
+        "form": "HDRSC2",
+        "first": "1",
+        "setlang": "fr",
+        "adlt": "strict",
+    }
+    return _download(f"{BING_IMAGES_URL}?{parse.urlencode(params)}", timeout)
+
+
+_BING_ITEM_RE = re.compile(r'class="iusc"[^>]*\sm="([^"]+)"', re.DOTALL)
+
+
+def _parse_bing_images(html: str, limit: int) -> list[ImageResult]:
+    """Extrait les photos réelles (vignette + page source) de Bing Images."""
+    images: list[ImageResult] = []
+    seen: set[str] = set()
+    for raw in _BING_ITEM_RE.findall(html):
+        try:
+            data = json.loads(html_module.unescape(raw))
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        thumbnail = _clean_url(data.get("turl") or data.get("murl") or "")
+        page = _clean_url(data.get("purl") or "")
+        if not thumbnail or thumbnail in seen:
+            continue
+        seen.add(thumbnail)
+        title = _clean_text(str(data.get("t") or ""), 120) or _clean_text(
+            str(data.get("murl") or ""), 120
+        )
+        images.append(
+            ImageResult(
+                title=title or "Photo",
+                thumbnail_url=thumbnail,
+                source_url=page,
+                provider="web",
+            )
+        )
+        if len(images) >= limit:
+            break
+    return images
+
+
+def _search_web_images(query: str, limit: int, timeout: float) -> list[ImageResult]:
+    """Photos réelles issues des pages web indexées par Bing."""
+    return _parse_bing_images(_fetch_bing_images(query, timeout), limit)
+
+
+def _search_openverse_images(query: str, limit: int, timeout: float) -> list[ImageResult]:
+    """Photos libres de droits (Creative Commons) via Openverse."""
+    url = IMAGES_URL + "?" + parse.urlencode(
+        {"q": query, "page_size": limit, "license_type": "all", "mature": "false"}
+    )
+    data = _fetch_json(url, timeout)
+    images: list[ImageResult] = []
+    seen: set[str] = set()
+    for item in data.get("results", []):
+        if not isinstance(item, dict):
+            continue
+        thumbnail = _clean_url(item.get("thumbnail") or item.get("url") or "")
+        source = _clean_url(item.get("foreign_landing_url") or item.get("url") or "")
+        if not thumbnail or thumbnail in seen:
+            continue
+        seen.add(thumbnail)
+        images.append(
+            ImageResult(
+                title=_clean_text(item.get("title") or query, 120),
+                thumbnail_url=thumbnail,
+                source_url=source,
+                creator=_clean_text(item.get("creator") or "", 60),
+                license=_clean_text(item.get("license") or "", 40),
+                provider="openverse",
+            )
+        )
+        if len(images) >= limit:
+            break
+    return images
+
+
 def _fetch_json(url: str, timeout: float) -> dict:
     """Télécharge une réponse JSON. Séparé pour faciliter les tests."""
     http_request = request.Request(
@@ -238,41 +325,24 @@ def search_images(
     max_results: int = MAX_IMAGES,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> list[ImageResult]:
-    """Recherche des photos d'illustration libres de droits via Openverse.
+    """Recherche des photos réelles du produit sur le web (Bing Images).
 
-    Les images ne sont pas les photos exactes des vendeurs : elles servent
-    seulement d'aperçu. La source et la licence sont conservées pour l'attribution.
+    Les vignettes proviennent des pages web trouvées pour la recherche : ce sont
+    donc de vraies photos de produits, pas des images générées. La page source est
+    conservée pour que l'utilisateur vérifie le produit. En cas d'échec, des photos
+    libres de droits (Openverse) sont utilisées en secours, avec leur attribution.
     """
     cleaned = _clean_text(query, MAX_QUERY_LENGTH)
     if not cleaned or not re.search(r"\w", cleaned):
         return []
     limit = max(1, min(max_results, MAX_IMAGES))
-    url = IMAGES_URL + "?" + parse.urlencode(
-        {"q": cleaned, "page_size": limit, "license_type": "all", "mature": "false"}
-    )
-    data = _fetch_json(url, timeout)
-    images: list[ImageResult] = []
-    seen: set[str] = set()
-    for item in data.get("results", []):
-        if not isinstance(item, dict):
-            continue
-        thumbnail = _clean_url(item.get("thumbnail") or item.get("url") or "")
-        source = _clean_url(item.get("foreign_landing_url") or item.get("url") or "")
-        if not thumbnail or thumbnail in seen:
-            continue
-        seen.add(thumbnail)
-        images.append(
-            ImageResult(
-                title=_clean_text(item.get("title") or cleaned, 120),
-                thumbnail_url=thumbnail,
-                source_url=source,
-                creator=_clean_text(item.get("creator") or "", 60),
-                license=_clean_text(item.get("license") or "", 40),
-            )
-        )
-        if len(images) >= limit:
-            break
-    return images
+    try:
+        images = _search_web_images(cleaned, limit, timeout)
+    except SearchError:
+        images = []
+    if images:
+        return images
+    return _search_openverse_images(cleaned, limit, timeout)
 
 
 def format_results(results: Iterable[SearchResult]) -> list[str]:
