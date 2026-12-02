@@ -19,6 +19,30 @@ def test_current_balance_counts_only_recorded_operations_up_to_today():
     assert fe.current_balance(txs, TODAY) == 64950
 
 
+def test_balance_history_returns_the_cumulative_balance_per_month():
+    txs = [
+        make_tx(1, fe.INCOME, "1000", "Bourse", date(2026, 1, 10)),
+        make_tx(2, fe.EXPENSE, "200", "Logement", date(2026, 2, 5)),
+        make_tx(3, fe.INCOME, "300", "Salaire", date(2026, 3, 20)),  # après end_date
+    ]
+    points = fe.balance_history(txs, date(2026, 3, 15), 3)
+
+    assert [p.month for p in points] == [
+        date(2026, 1, 1),
+        date(2026, 2, 1),
+        date(2026, 3, 1),
+    ]
+    assert [p.balance_cents for p in points] == [100000, 80000, 80000]
+
+
+def test_balance_history_handles_empty_history_and_months_bounds():
+    assert fe.balance_history([], date(2026, 3, 15), 2) == [
+        fe.BalanceHistoryPoint(date(2026, 2, 1), 0),
+        fe.BalanceHistoryPoint(date(2026, 3, 1), 0),
+    ]
+    assert len(fe.balance_history([], date(2026, 3, 15), 0)) == 1
+
+
 def test_totals_for_a_period_are_inclusive_at_both_ends():
     txs = [
         make_tx(1, fe.INCOME, "500", "Salaire", date(2026, 10, 1)),

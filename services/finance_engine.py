@@ -221,6 +221,12 @@ class MonthTotals:
 
 
 @dataclass(frozen=True)
+class BalanceHistoryPoint:
+    month: date
+    balance_cents: int
+
+
+@dataclass(frozen=True)
 class CategoryChange:
     category: str
     current_cents: int
@@ -309,6 +315,27 @@ def monthly_totals(transactions: Iterable[Transaction], period: Period) -> list[
         if key in buckets:
             buckets[key][0 if transaction.type == INCOME else 1] += transaction.amount_cents
     return [MonthTotals(month, *buckets[month]) for month in months]
+
+
+def balance_history(
+    transactions: Iterable[Transaction], end_date: date, months: int = 6
+) -> list[BalanceHistoryPoint]:
+    """Solde cumulé à la fin de chacun des `months` derniers mois.
+
+    Le dernier point correspond au mois de `end_date`, arrêté à `end_date` :
+    les opérations postérieures ne sont pas prises en compte.
+    """
+    months = max(1, months)
+    end_month = end_date.replace(day=1)
+    start_month = shift_months(end_month, -(months - 1))
+    transactions = list(transactions)
+    points: list[BalanceHistoryPoint] = []
+    for offset in range(months):
+        month = shift_months(start_month, offset)
+        cutoff = min(month_period(month).end, end_date)
+        balance = sum(signed_amount(t) for t in transactions if t.occurred_on <= cutoff)
+        points.append(BalanceHistoryPoint(month, balance))
+    return points
 
 
 def variation_pct(current: int, previous: int) -> float | None:

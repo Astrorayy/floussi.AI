@@ -21,6 +21,32 @@ from services.config import AISettings, load_ai_settings
 from services.models import User
 from services.voice import VoiceError, transcribe_audio
 
+SUGGESTION_CARDS = {
+    "student": [
+        ("Où va mon argent ce mois-ci ?", "Où va mon argent", "La répartition de vos dépenses", "📊"),
+        ("Comment économiser 500 MAD par mois ?", "Économiser 500 MAD", "Des pistes concrètes pour votre budget", "🎯"),
+        ("Puis-je me permettre un achat de 800 MAD ?", "Simuler un achat", "Vérifier l'impact avant de dépenser", "🛒"),
+        ("Quel budget devrais-je fixer pour mes loisirs ?", "Fixer un budget loisirs", "Un plafond adapté à vos revenus", "🎛️"),
+    ],
+    "individual": [
+        ("Où va mon argent ce mois-ci ?", "Où va mon argent", "La répartition de vos dépenses", "📊"),
+        ("Pourquoi mes dépenses ont-elles augmenté ?", "Analyser mes dépenses", "Comprendre la hausse du mois", "📈"),
+        (
+            "Quel est le risque de manquer d'argent avant la fin du mois ?",
+            "Risque de découvert",
+            "La projection avant la fin du mois",
+            "⚠️",
+        ),
+        ("Puis-je me permettre un achat de 800 MAD ?", "Simuler un achat", "Vérifier l'impact avant de dépenser", "🛒"),
+    ],
+    "business": [
+        ("Quelle est ma trésorerie prévue à 30 jours ?", "Trésorerie à 30 jours", "La projection de votre solde", "🏦"),
+        ("Quels paiements fournisseurs dois-je anticiper ?", "Paiements à venir", "Anticiper les prochaines échéances", "🗓️"),
+        ("Quel est le risque de trésorerie insuffisante ?", "Risque de trésorerie", "Alertes et marges de sécurité", "⚠️"),
+        ("Quel est mon bénéfice estimé sur 30 jours ?", "Bénéfice estimé", "Revenus moins charges sur 30 jours", "📈"),
+    ],
+}
+
 SUGGESTIONS = {
     "student": [
         "Où va mon argent ce mois-ci ?",
@@ -128,6 +154,40 @@ def render_suggestions(
     for index, question in enumerate(suggestions):
         if grid[index % columns].button(question, key=f"{pending_key}_suggest_{index}", width="stretch"):
             st.session_state[pending_key] = question
+
+
+def render_suggestion_cards(
+    user: User, today: date, *, pending_key: str, max_items: int = 4
+) -> None:
+    """Cartes d'accueil de l'assistant : icône, titre court et description."""
+    _month, _used, remaining, _label = quota_state(user, today)
+    if remaining == 0:
+        st.caption("Quota mensuel atteint : les suggestions reviennent le mois prochain.")
+        return
+    cards = SUGGESTION_CARDS.get(user.profile, SUGGESTION_CARDS["student"])[:max_items]
+    grid = st.columns(2)
+    for index, (question, title, description, icon) in enumerate(cards):
+        with grid[index % 2]:
+            with st.container(key=f"ai_sugg_card_{index}"):
+                st.markdown(
+                    f'<div class="fl-ai-sugg">'
+                    f'<div class="fl-ai-sugg-icon">{icon}</div>'
+                    f'<div class="fl-ai-sugg-title">{escape(title)}</div>'
+                    f'<div class="fl-ai-sugg-desc">{escape(description)}</div>'
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+                # Bouton invisible couvrant la carte : toute la surface est cliquable.
+                st.button(
+                    title,
+                    key=f"{pending_key}_card_{index}",
+                    on_click=_select_suggestion,
+                    args=(pending_key, question),
+                )
+
+
+def _select_suggestion(pending_key: str, question: str) -> None:
+    st.session_state[pending_key] = question
 
 
 def render_voice_input(

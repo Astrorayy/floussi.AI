@@ -28,20 +28,52 @@ user = require_user()
 today = date.today()
 can_customize = plans.can_access(user, plans.FEATURE_FLOUSSI_CARD)
 
-page_header(
-    "Floussi Card",
-    "Votre carte interne Floussi : rechargez, payez dans la boutique et suivez votre solde. "
-    "Ce n'est pas une carte bancaire.",
-)
-if user.is_demo:
-    demo_notice()
-st.markdown(
-    f'<div class="fl-legal-note"><strong>Important.</strong> {escape(card.WALLET_DISCLAIMER)}</div>',
-    unsafe_allow_html=True,
-)
+SECTIONS = ("Détails", "Recharger", "Boutique", "Frais", "Historique")
+CATEGORY_ICONS = {
+    "Alimentation": "🛒",
+    "Transport": "🚌",
+    "Études": "📚",
+    "Éducation": "🎓",
+    "Loisirs": "🎬",
+    "Santé": "💊",
+    "Shopping": "🛍️",
+    "Logement": "🏠",
+    "Abonnements": "📱",
+}
+
+
+def _relative_day(day: date) -> str:
+    delta = (today - day).days
+    if delta <= 0:
+        return "Aujourd'hui"
+    if delta == 1:
+        return "Hier"
+    if delta < 7:
+        return f"Il y a {delta} jours"
+    return format_date(day)
+
+
+def _transaction_icon(item) -> str:
+    if item.kind == "topup":
+        return "➕"
+    if item.kind == "fee":
+        return "🧾"
+    return CATEGORY_ICONS.get(item.category, "💳")
+
 
 wallet_card = repo.get_wallet_card(user.id)
 if wallet_card is None:
+    page_header(
+        "Floussi Card",
+        "Votre carte interne Floussi : rechargez, payez dans la boutique et suivez votre solde. "
+        "Ce n'est pas une carte bancaire.",
+    )
+    if user.is_demo:
+        demo_notice()
+    st.markdown(
+        f'<div class="fl-legal-note"><strong>Important.</strong> {escape(card.WALLET_DISCLAIMER)}</div>',
+        unsafe_allow_html=True,
+    )
     section_title(
         "Créer ma carte interne",
         "Première émission offerte · validité 5 ans · frais de tenue 5 MAD/mois ensuite.",
@@ -101,71 +133,173 @@ is_frozen = wallet_card.status == card.CARD_STATUS_FROZEN
 is_expired = today > wallet_card.expires_on
 mood = "serious" if (is_frozen or is_expired or balance == 0) else "happy"
 
+st.markdown(
+    f'<div class="fl-card-hero"><div>'
+    '<span class="fl-dash-eyebrow">Portefeuille</span>'
+    "<h1>Floussi Card</h1>"
+    "<p>Votre carte interne, vos recharges et vos achats en un coup d'œil.</p>"
+    "</div>"
+    f'<div class="fl-card-hero-avatar">{mascot_svg(42, expression=mood, decorative=True)}</div>'
+    "</div>",
+    unsafe_allow_html=True,
+)
+if user.is_demo:
+    demo_notice()
+st.markdown(
+    f'<div class="fl-legal-note"><strong>Important.</strong> {escape(card.WALLET_DISCLAIMER)}</div>',
+    unsafe_allow_html=True,
+)
+
 
 def render_card_visual() -> None:
+    last_digits = wallet_card.matricule[-4:]
+    palm = (
+        '<svg class="fl-card-palm" viewBox="0 0 260 260" aria-hidden="true">'
+        '<circle cx="158" cy="118" r="96" fill="currentColor" opacity=".55"/>'
+        '<g fill="currentColor">'
+        '<path d="M122 258c3-42 9-80 17-116l13 3c-9 36-15 74-17 113z"/>'
+        '<path d="M146 146c-24-16-48-20-70-13 20-16 48-11 72 7z"/>'
+        '<path d="M148 132c-9-26-9-50 2-70 0 24 4 45 11 65z"/>'
+        '<path d="M152 132c15-22 35-35 57-37-18 13-33 28-44 46z"/>'
+        '<path d="M150 146c24-7 46-2 63 11-22-7-44-7-63 0z"/>'
+        '<path d="M143 152c-20 4-37 16-48 33 17-11 35-17 52-19z"/>'
+        "</g></svg>"
+    )
     st.markdown(
         f'<div class="fl-card-stage"><div class="fl-card-visual {design["css_class"]}">'
-        f'<div class="fl-card-top"><div class="fl-card-brand">Floussi<span>.</span>Card</div>'
-        f'<span class="fl-card-internal-badge">Carte interne</span></div>'
-        f'<div class="fl-card-matricule">{escape(wallet_card.matricule)}</div>'
-        f'<div class="fl-card-bottom">'
-        f"<div><small>Titulaire</small>{escape(holder)}</div>"
-        f"<div><small>Valable jusqu'au</small>{format_date(wallet_card.expires_on)}</div>"
-        f"<div><small>Solde</small>{format_mad(balance)}</div>"
-        f"</div></div></div>",
+        f"{palm}"
+        f'<div class="fl-card-balance"><span>Solde</span><strong>{format_mad(balance)}</strong></div>'
+        '<div class="fl-card-tier">Personnelle</div>'
+        '<div class="fl-card-footer">'
+        f'<div class="fl-card-holder"><small>Titulaire</small><span>{escape(holder)}</span>'
+        f'<div class="fl-card-number">•••• •••• {escape(last_digits)}</div></div>'
+        '<div class="fl-card-corner"><div class="fl-card-chip"></div>'
+        '<div class="fl-card-logo">Floussi<span>.</span>Card</div></div>'
+        "</div>"
+        "</div></div>",
         unsafe_allow_html=True,
     )
+
+
+def render_status_line() -> None:
+    state_label = (
+        "Carte gelée · achats bloqués"
+        if is_frozen
+        else "Carte expirée"
+        if is_expired
+        else "Carte active · achats autorisés"
+    )
+    dot = "frozen" if (is_frozen or is_expired) else ""
+    st.markdown(
+        f'<div class="fl-card-status-line"><span class="fl-card-status-dot {dot}"></span>'
+        f"{escape(state_label)} · <strong>{escape(wallet_card.matricule)}</strong></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def go_to_section(target: str) -> None:
+    st.session_state["card_section"] = target
 
 
 def toggle_freeze() -> None:
-    wanted = card.CARD_STATUS_FROZEN if st.session_state.get("card_frozen_toggle") else card.CARD_STATUS_ACTIVE
+    wanted = card.CARD_STATUS_ACTIVE if is_frozen else card.CARD_STATUS_FROZEN
     repo.set_wallet_card_status(user.id, wanted)
 
 
-def wallet_action_allowed() -> bool:
-    if is_frozen:
-        st.warning("La carte est gelée : les achats sont bloqués. Réactivez-la depuis l'onglet « Ma carte ».")
-        return False
-    if is_expired:
-        st.error("La carte est expirée. La validité est de 5 ans ; contactez le support pour un renouvellement.")
-        return False
-    return True
+def render_actions() -> None:
+    actions = (
+        ("topup", "add_card", "Recharger", "Recharger"),
+        ("details", "credit_card", "Détails", "Détails"),
+        (
+            "freeze",
+            "lock_open" if is_frozen else "lock",
+            "Débloquer" if is_frozen else "Geler",
+            None,
+        ),
+        ("more", "more_horiz", "Plus", "Boutique"),
+    )
+    columns = st.columns(4)
+    for column, (slug, icon, label, target) in zip(columns, actions):
+        with column:
+            if target is None:
+                st.button(
+                    " ",
+                    key=f"card_action_{slug}",
+                    icon=f":material/{icon}:",
+                    help=label,
+                    on_click=toggle_freeze,
+                )
+            else:
+                st.button(
+                    " ",
+                    key=f"card_action_{slug}",
+                    icon=f":material/{icon}:",
+                    help=label,
+                    on_click=go_to_section,
+                    args=(target,),
+                )
+            st.markdown(
+                f'<div class="fl-card-action-label">{escape(label)}</div>',
+                unsafe_allow_html=True,
+            )
 
 
-top_left, top_right = st.columns([3, 2])
-with top_left:
-    render_card_visual()
-with top_right:
-    st.markdown(
-        f'<div class="fl-wallet-hero">'
-        f'<div><div class="fl-wallet-label">Solde disponible</div>'
-        f'<div class="fl-wallet-amount">{format_mad(balance)}</div></div>'
-        f'<div class="fl-wallet-meta">Matricule<br><strong>{escape(wallet_card.matricule)}</strong><br>'
-        f"Statut : {escape(card.wallet_status_label(wallet_card.status))}</div>"
-        f"</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(mascot_svg(58, expression=mood, decorative=True), unsafe_allow_html=True)
-    st.toggle(
-        "Geler la carte",
-        value=is_frozen,
-        key="card_frozen_toggle",
-        on_change=toggle_freeze,
-        help="Le gel bloque les achats dans la boutique interne. La recharge reste possible.",
-    )
-    if is_expired:
-        st.error(f"Carte expirée le {format_date(wallet_card.expires_on)}.")
-    elif is_frozen:
-        st.info("Carte gelée : aucun achat ne peut être effectué.")
+def render_recent_transactions() -> None:
+    transactions = repo.list_wallet_transactions(user.id, limit=5)
+    st.markdown('<div class="fl-card-tx-card"><div class="fl-card-tx-title">Transactions</div>', unsafe_allow_html=True)
+    if not transactions:
+        st.markdown(
+            '<div class="fl-card-tx"><div class="fl-card-tx-main">'
+            '<div class="fl-card-tx-label">Aucun mouvement</div>'
+            '<div class="fl-card-tx-date">Rechargez votre carte pour commencer.</div>'
+            "</div></div>",
+            unsafe_allow_html=True,
+        )
     else:
-        st.success("Carte active. Vous pouvez recharger et payer dans la boutique.")
+        rows = []
+        for item in transactions:
+            sign = "+" if item.kind == "topup" else "−"
+            tone = "in" if item.kind == "topup" else ""
+            rows.append(
+                f'<div class="fl-card-tx">'
+                f'<div class="fl-card-tx-icon">{_transaction_icon(item)}</div>'
+                f'<div class="fl-card-tx-main">'
+                f'<div class="fl-card-tx-label">{escape(item.label)}</div>'
+                f'<div class="fl-card-tx-date">{escape(_relative_day(item.occurred_on))}</div>'
+                f"</div>"
+                f'<div class="fl-card-tx-amount {tone}">{sign}{format_mad(item.amount_cents)}</div>'
+                f"</div>"
+            )
+        st.markdown("".join(rows), unsafe_allow_html=True)
+    st.markdown("</div>", unsafe_allow_html=True)
 
-tab_card, tab_topup, tab_shop, tab_fees, tab_history = st.tabs(
-    ["Ma carte", "Recharger", "Boutique", "Frais & validité", "Historique"]
-)
 
-with tab_card:
-    section_title("Titulaire et personnalisation", "Le matricule ne change pas ; le titulaire peut être corrigé.")
+st.session_state.setdefault("card_section", "Détails")
+with st.container(key="card-app"):
+    section = st.segmented_control(
+        "Section de la carte",
+        SECTIONS,
+        key="card_section",
+        label_visibility="collapsed",
+    )
+    if section is None:
+        st.session_state["card_section"] = "Détails"
+        st.rerun()
+    render_card_visual()
+    render_status_line()
+    render_actions()
+    render_recent_transactions()
+
+if is_expired:
+    st.error(f"Carte expirée le {format_date(wallet_card.expires_on)}.")
+elif is_frozen:
+    st.info("Carte gelée : aucun achat ne peut être effectué. La recharge reste possible.")
+
+if section == "Détails":
+    section_title(
+        "Titulaire et personnalisation",
+        "Le matricule ne change pas ; le titulaire peut être corrigé.",
+    )
     info_left, info_right = st.columns(2)
     with info_left:
         with st.form("wallet_holder_form"):
@@ -209,7 +343,7 @@ with tab_card:
         f"- **Prochaine échéance** : {format_date(fees['next_date'])}"
     )
 
-with tab_topup:
+elif section == "Recharger":
     section_title("Recharger via PayPal", "Simulation : aucun paiement réel n'est effectué.")
     st.info(
         "La connexion PayPal sera ajoutée avec un partenaire agréé. Dans ce prototype, la recharge "
@@ -257,12 +391,16 @@ with tab_topup:
                 st.toast(f"Recharge simulée de {format_mad(amount_cents)}.", icon=":material/add_card:")
                 st.rerun()
 
-with tab_shop:
+elif section == "Boutique":
     section_title(
         "Boutique Floussi",
         "Produits fictifs : les achats débitent votre solde interne, pas un compte bancaire.",
     )
-    if wallet_action_allowed():
+    if is_frozen:
+        st.warning("La carte est gelée : les achats sont bloqués. Débloquez-la depuis « Détails ».")
+    elif is_expired:
+        st.error("La carte est expirée. Contactez le support pour un renouvellement.")
+    else:
         product_columns = st.columns(3)
         for index, product in enumerate(card.SHOP_PRODUCTS):
             with product_columns[index % 3]:
@@ -292,7 +430,7 @@ with tab_shop:
                             )
                             st.rerun()
                         else:
-                            st.error("Solde insuffisant. Rechargez votre carte dans l'onglet « Recharger ».")
+                            st.error("Solde insuffisant. Rechargez votre carte dans « Recharger ».")
 
         section_title("Achat personnalisé", "Pour un achat qui n'est pas dans le catalogue.")
         with st.form("wallet_custom_purchase"):
@@ -311,9 +449,9 @@ with tab_shop:
                         st.toast(f"Achat simulé de {format_mad(amount_cents)}.", icon=":material/shopping_bag:")
                         st.rerun()
                     else:
-                        st.error("Solde insuffisant. Rechargez votre carte dans l'onglet « Recharger ».")
+                        st.error("Solde insuffisant. Rechargez votre carte dans « Recharger ».")
 
-with tab_fees:
+elif section == "Frais":
     section_title("Frais et validité", "Première émission offerte, puis 5 MAD par mois (simulation).")
     fee_top = st.columns(2)
     fee_top[0].metric("Émission", "Offerte" if card.ISSUANCE_FEE_CENTS == 0 else format_mad(card.ISSUANCE_FEE_CENTS))
@@ -355,7 +493,7 @@ with tab_fees:
         "n'est effectué. Ils sont débités de votre solde interne."
     )
 
-with tab_history:
+else:
     section_title("Historique du solde interne", "Recharges, achats et frais de la carte Floussi.")
     transactions = repo.list_wallet_transactions(user.id)
     if not transactions:

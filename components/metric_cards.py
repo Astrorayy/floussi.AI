@@ -28,14 +28,19 @@ def metric_card(label: str, value: str, hint: str | None = None, tone: str = NEU
 
 
 def variation_hint(
-    variation: float | None, *, good_when_up: bool, reference: str
+    variation: float | None, *, good_when_up: bool, reference: str, compact: bool = False
 ) -> tuple[str, str]:
-    """Texte et couleur de comparaison avec la période précédente."""
+    """Texte et couleur de comparaison avec la période précédente.
+
+    `compact` abrège la formulation pour les cartes étroites du tableau de bord.
+    """
     if variation is None:
-        return f"Pas de comparaison avec {reference}", NEUTRAL
+        text = "Pas de comparaison" if compact else f"Pas de comparaison avec {reference}"
+        return text, NEUTRAL
     if abs(variation) < 0.5:
-        return f"Stable par rapport à {reference}", NEUTRAL
+        text = "Stable" if compact else f"Stable par rapport à {reference}"
+        return text, NEUTRAL
     improved = (variation > 0) == good_when_up
-    return f"{format_percent(variation, signed=True)} par rapport à {reference}", (
-        POSITIVE if improved else NEGATIVE
-    )
+    amount = format_percent(variation, signed=True)
+    text = f"{amount} vs période précédente" if compact else f"{amount} par rapport à {reference}"
+    return text, (POSITIVE if improved else NEGATIVE)

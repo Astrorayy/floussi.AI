@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from html import escape
 
 import streamlit as st
 
@@ -12,13 +13,12 @@ from components.assistant_chat import (
     quota_state,
     render_messages,
     render_quota,
-    render_suggestions,
+    render_suggestion_cards,
     render_voice_input,
 )
-from components.mascot import mascot_svg
 from components.paywall import paywall
 from components.session import require_user
-from components.widgets import demo_notice, page_header, section_title
+from components.widgets import demo_notice, greeting
 from database import repositories as repo
 from services import plans
 
@@ -27,10 +27,24 @@ PENDING_KEY = "ai_pending_question"
 user = require_user()
 today = date.today()
 settings = current_ai_settings()
+history = repo.list_messages(user.id)
 
-page_header(
-    "Assistant IA",
-    "Posez vos questions à l'écrit ou à la voix. Les montants sont calculés par l'application.",
+if settings.enabled:
+    status_class = ""
+    status_label = f"Connecté · {settings.provider_label} · {settings.model}"
+else:
+    status_class = "demo"
+    status_label = "Mode démonstration · réponses calculées localement"
+
+st.markdown(
+    f'<div class="fl-ai-hero">'
+    '<div class="fl-ai-orb" aria-hidden="true"></div>'
+    f"<h1>{escape(greeting(user.name))}</h1>"
+    "<p>Posez une question sur votre argent. Les montants sont calculés par "
+    "l'application, jamais inventés.</p>"
+    f'<div class="fl-ai-status {status_class}"><i></i>{escape(status_label)}</div>'
+    "</div>",
+    unsafe_allow_html=True,
 )
 if user.is_demo:
     demo_notice()
@@ -38,36 +52,26 @@ if user.is_demo:
 render_quota(user, today)
 _month, _used, remaining, _label = quota_state(user, today)
 
-st.markdown(
-    f'<div class="fl-mascot-inline">{mascot_svg(52, expression="thinking", decorative=True)}'
-    "<p>Je réponds à partir des calculs de l'application, jamais à partir d'un chiffre inventé. "
-    "Je peux aussi chercher des prix indicatifs sur le web avant un achat.</p></div>",
-    unsafe_allow_html=True,
-)
-
-if settings.enabled:
-    st.success(
-        f"Assistant connecté à {settings.provider_label} · modèle {settings.model}. "
-        "Les montants sont calculés par l'application."
+if not history:
+    st.markdown(
+        '<div class="fl-ai-ask"><span>Que voulez-vous savoir ?</span>'
+        "<small>Choisissez une question ou écrivez la vôtre ci-dessous.</small></div>",
+        unsafe_allow_html=True,
     )
+    render_suggestion_cards(user, today, pending_key=PENDING_KEY)
 else:
-    st.info(
-        "**Mode démonstration.** Aucune clé API n'est configurée : les réponses sont calculées "
-        "localement par des règles simples. Pour activer l'IA, ajoutez `GEMINI_API_KEY` dans le "
-        "fichier `.env` (ou saisissez la clé dans **Paramètres**) puis relancez l'application."
-    )
-
-section_title("Questions suggérées")
-render_suggestions(user, today, pending_key=PENDING_KEY)
-
-history = repo.list_messages(user.id)
-top_bar = st.columns([4, 1])
-with top_bar[1]:
-    if history and st.button("Effacer", key="ai_clear"):
-        repo.clear_messages(user.id)
-        st.rerun()
-
-render_messages(user, limit=40)
+    top_bar = st.columns([5, 1])
+    with top_bar[0]:
+        st.markdown(
+            '<div class="fl-ai-ask"><span>Votre conversation</span>'
+            "<small>L'assistant reste en lecture seule.</small></div>",
+            unsafe_allow_html=True,
+        )
+    with top_bar[1]:
+        if st.button("Effacer", key="ai_clear", icon=":material/delete_sweep:", width="stretch"):
+            repo.clear_messages(user.id)
+            st.rerun()
+    render_messages(user, limit=40)
 
 if remaining == 0:
     paywall(
